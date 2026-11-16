@@ -87,6 +87,25 @@ after the v0.8.3 tag.
   raises `std::invalid_argument` / `ValueError` naming the module and
   `exception in reset()`, until the next `reset()` / `restore()`.
 
+- L5 five-link corner (work order 52b): the driven pose now keeps all five link
+  lengths, so its toe, camber and wheel-centre path change against 0.8.x (the old
+  fit differed by up to about 2.6 deg toe at +30 mm bump). Only paths with the
+  five-link corner model attached change (L4 hardpoint DAE and L5); every other
+  path is bit-identical. The five-link hardpoints are exported again (11 points,
+  `links.<name>.chassis/knuckle` and `wheel.center`).
+
+### Fixed
+- Five-link driven pose (work order 52b): solved as a square 6x6 system (five link
+  lengths plus the lower_aft knuckle point's angle about the +Y chassis axis)
+  instead of a 7-residual least-squares fit; link-length change stays at round-off.
+  A solve that misses the 1e-9 m residual limit is retried once from the static
+  seed, then the previous pose is kept with a warning once per process. Resolves
+  the 0.8.2 five-link limitation.
+- Five-link driven angle read-back used the opposite sign to the forward map, so a
+  corner initialised at a non-zero travel started at the opposite travel (L4
+  hardpoint DAE and direct corner-model use). Both maps now use the +Y rotation.
+  Resolves the 0.8.2 limitation.
+
 ### Rejected (`std::invalid_argument` / `ValueError`)
 - An element with one or two of the three slope keys; a non-finite slope key.
 - L1 or L2 with a non-zero slope (the keys with both slopes 0 are accepted).

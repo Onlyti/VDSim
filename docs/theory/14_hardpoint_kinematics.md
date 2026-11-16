@@ -166,6 +166,22 @@ $$
 Levenberg-Marquardt. continuation (이전 sweep 해를 warm-start) 으로 부드러운
 단조 해 family.
 
+동역학(DAE) 경로의 구동 좌표는 wheel-z 대신 lower_aft 링크의 차체 쪽 회전각 θ임(0.9.0, 52b).
+같은 6 미지수에 잔차 6개를 두는 정방 풀이임.
+
+$$
+\begin{aligned}
+r_i &= \|\text{pos} + R\,\text{off}_{\text{knuckle},i} - \text{chassis}_i\| - L_{\text{link},i}, \quad i=1\ldots5 \\
+r_6 &= \frac{(o_z d_x - o_x d_z)\cos\theta - (o_x d_x + o_z d_z)\sin\theta}{\sqrt{o_x^2 + o_z^2}}
+\end{aligned}
+$$
+
+$d$는 lower_aft 바깥점에서 그 링크의 차체 점을 뺀 벡터, $o$는 같은 벡터의 정적값임.
+$r_6$은 바깥점을 x-z 평면에 투영한 +Y 회전각이 θ와 같다는 조건이며, 단위는 m(투영 반경 × sin(각 차))임.
+θ의 정방향(θ → 바깥점, +Y 회전)과 역방향(바깥점 → θ)은 같은 부호 규약을 씀.
+풀이 뒤 잔차 최대가 1e-9 m를 넘으면 정적 시드로 1회 다시 풀고, 그래도 넘으면 직전 자세를 유지하고 프로세스당 1회 경고함.
+0.8.x는 바깥점 3성분을 원 위 점에 고정한 잔차 7개 최소제곱이어서 링크 길이가 보존되지 않았음(+30 mm에서 토 약 2.6°).
+
 ---
 
 ## 14.8 두 backend — lookup vs native
@@ -381,12 +397,10 @@ w는 부품 YAML `wheel.center`임.
 | MacPherson | lca.chassis_front, lca.chassis_rear, lca.knuckle, strut.top, strut.bottom, tie_rod.rack, tie_rod.knuckle, wheel.center |
 | Double wishbone | lca.chassis_front, lca.chassis_rear, lca.knuckle, uca.chassis_front, uca.chassis_rear, uca.knuckle, tie_rod.rack, tie_rod.knuckle, (spring_damper.chassis, spring_damper.lca), wheel.center |
 | Trailing arm | arm_pivot.chassis_inboard, arm_pivot.chassis_outboard, wheel.center |
-| 5-link | 출력 안 함 (아래) |
+| 5-link | links.upper_fore.chassis, links.upper_fore.knuckle, links.upper_aft.chassis, links.upper_aft.knuckle, links.lower_fore.chassis, links.lower_fore.knuckle, links.lower_aft.chassis, links.lower_aft.knuckle, links.toe_link.chassis, links.toe_link.knuckle, wheel.center |
 
-5-link corner의 구동 좌표 풀이는 미지수 6개에 잔차 7개를 두는 최소제곱 근사임(lower_aft 바깥점을 회전축 원 위에 묶음).
-그래서 링크 길이가 정확히 보존되지 않고, 정확해 대비 토가 +30 mm 범프에서 약 2.6° 어긋남.
-0.8.2는 5-link 코너의 좌표를 내보내지 않음(count 0, layout `names` 빈 목록, `excluded`에 사유).
-캠버·토는 타이어에 들어간 값 그대로 계속 출력함.
+5-link 코너는 0.9.0부터 좌표를 내보냄(§14.7 정방 풀이로 링크 길이가 보존됨).
+0.8.2·0.8.3은 최소제곱 근사 때문에 5-link 좌표를 내보내지 않았음(count 0, `excluded`에 사유).
 
 ### `rack_per_rad`
 
