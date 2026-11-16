@@ -4,6 +4,7 @@
 
 #include "multibody_five_link_internal.hpp"
 
+#include <spdlog/spdlog.h>
 #include <yaml-cpp/yaml.h>
 
 #include <Eigen/Dense>
@@ -700,9 +701,16 @@ public:
         const int nsub = std::max(1, static_cast<int>(std::ceil(dt / 0.001)));
         const double h = dt / static_cast<double>(nsub);
         for (int i = 0; i < nsub; ++i) {
+            const double q_prev = st.q, qd_prev = st.qd;
             st.qd += h * sol.qdd;
             st.q += h * st.qd;
-            st.knuckle_aa = driven_pose_at(st.q, st.knuckle_aa).aa;
+            const auto gi = driven_pose_at(st.q, st.knuckle_aa);
+            if (!gi.ok) {   // D4: keep the last solved pose for the rest of this step
+                st.q = q_prev;
+                st.qd = qd_prev;
+                break;
+            }
+            st.knuckle_aa = gi.aa;
         }
         const auto g = driven_pose_at(st.q, st.knuckle_aa);
         return pose_from_spin(g.wheel, g.spin, wheel_static_, side_);
@@ -734,13 +742,6 @@ public:
 
     Vec3 wheel_center_design() const override { return wheel_static_; }
 
-    // driven_pose_at() is a least-squares fit with the lower_aft knuckle point held on
-    // its axis circle (7 residuals, 6 unknowns), so the five links do not keep their
-    // lengths exactly; the points are kept for diagnosis but not exported (48c K4).
-    std::string hardpoint_export_excluded() const override {
-        return "five_link driven-coordinate least-squares, see CHANGELOG";
-    }
-
     /** @brief theta_from_attach(lower_aft_attach_at(theta)) [rad] (52b F1b hook). */
     double theta_roundtrip(double theta) const {
         return lower_aft_theta_from_attach(lower_aft_attach_at(theta));
@@ -749,7 +750,11 @@ public:
 private:
     struct Geom {
         Vec3 wheel, spin, aa, la_attach;
+        bool ok {true};   ///< false when the driven solve missed kDrivenResidualMax (D4)
     };
+
+    /// Acceptance limit on every driven-pose residual [m] (52b D4).
+    static constexpr double kDrivenResidualMax = 1e-9;
 
     Vec3 lower_aft_attach_at(double theta) const {
         return la_chassis_ + rodrigues(la_axis_, theta) * la_off_chassis_;
@@ -759,7 +764,9 @@ private:
         const Vec3 dr = la_world - la_chassis_;
         const double ox = la_off_chassis_.x();
         const double oz = la_off_chassis_.z();
-        return std::atan2(ox * dr.z() - oz * dr.x(), ox * dr.x() + oz * dr.z());
+        // Inverse of lower_aft_attach_at(): rotation about +Y maps (ox, oz) to
+        // (ox c + oz s, -ox s + oz c), so sin = oz dx - ox dz and cos = ox dx + oz dz.
+        return std::atan2(oz * dr.x() - ox * dr.z(), ox * dr.x() + oz * dr.z());
     }
 
     Geom full_pose_at(double travel_z, Vec3 aa0) const {
@@ -796,34 +803,64 @@ private:
         return wp;
     }
 
+    /**
+     * @brief Knuckle pose at driving angle theta: 6x6 exact solve (52b D1, candidate A).
+     *
+     * Unknowns: wheel centre (3) and knuckle axis-angle (3). Residuals: the five link
+     * lengths and the lower_aft knuckle point's rotation angle about the +Y chassis axis
+     * (projected on the x-z plane) equal to theta, written as |r_xz| sin(angle - theta)
+     * [m] so it has no branch cut near the solution.
+     *
+     * @param theta driving angle [rad], +Y rotation as lower_aft_attach_at().
+     * @param aa0   knuckle axis-angle seed [rad] (previous pose).
+     * @return pose; ok=false when a residual stays above kDrivenResidualMax after one
+     *         retry from the static seed (the failure is counted and warned once).
+     */
     Geom driven_pose_at(double theta, Vec3 aa0) const {
-        const Vec3 p_la = lower_aft_attach_at(theta);
-        Eigen::VectorXd pose(6);
-        pose << wheel_static_.x(), wheel_static_.y(), wheel_static_.z(),
-                 aa0.x(), aa0.y(), aa0.z();
+        const double ox = la_off_chassis_.x();
+        const double oz = la_off_chassis_.z();
+        const double o_xz = std::hypot(ox, oz);
+        const double c_th = std::cos(theta), s_th = std::sin(theta);
         auto residuals = [&](const Eigen::VectorXd& v) -> Eigen::VectorXd {
             const Vec3 pos(v(0), v(1), v(2));
             const Vec3 aa(v(3), v(4), v(5));
             const Mat3 R = axis_angle_to_R(aa);
-            Eigen::VectorXd r(7);
-            const Vec3 la_pt = pos + R * knuckle_off_[3];
-            r(0) = la_pt.x() - p_la.x();
-            r(1) = la_pt.y() - p_la.y();
-            r(2) = la_pt.z() - p_la.z();
-            int row = 3;
+            Eigen::VectorXd r(6);
             for (int i = 0; i < 5; ++i) {
-                if (i == 3) continue;
                 const Vec3 k = pos + R * knuckle_off_[i];
-                r(row++) = (k - chassis_pts_[i]).norm() - link_len_[i];
+                r(i) = (k - chassis_pts_[i]).norm() - link_len_[i];
             }
+            const Vec3 dr = pos + R * knuckle_off_[3] - la_chassis_;
+            const double s_p = oz * dr.x() - ox * dr.z();
+            const double c_p = ox * dr.x() + oz * dr.z();
+            r(5) = (s_p * c_th - c_p * s_th) / o_xz;
             return r;
         };
-        const Eigen::VectorXd solved = lm_solve(residuals, pose);
+        auto solve_from = [&](const Vec3& aa_seed, Eigen::VectorXd& out) {
+            Eigen::VectorXd pose(6);
+            pose << wheel_static_.x(), wheel_static_.y(), wheel_static_.z(),
+                     aa_seed.x(), aa_seed.y(), aa_seed.z();
+            out = lm_solve(residuals, pose);
+            return residuals(out).cwiseAbs().maxCoeff() <= kDrivenResidualMax;
+        };
+        Eigen::VectorXd solved;
+        bool ok = solve_from(aa0, solved);
+        if (!ok) ok = solve_from(Vec3::Zero(), solved);   // one retry from the static seed
+        if (!ok) {
+            g_five_link_solve_failures.fetch_add(1);
+            static std::atomic<bool> warned {false};   // once per process
+            if (!warned.exchange(true))
+                spdlog::warn("[vdsim five_link] driven-pose solve missed the {} m residual "
+                             "limit after a retry; the previous pose is kept",
+                             kDrivenResidualMax);
+        }
         Geom g;
+        g.ok = ok;
         g.wheel = Vec3(solved(0), solved(1), solved(2));
         g.aa = Vec3(solved(3), solved(4), solved(5));
-        g.la_attach = p_la;
-        g.spin = axis_angle_to_R(g.aa) * wheel_spin_axis_;
+        const Mat3 R = axis_angle_to_R(g.aa);
+        g.la_attach = g.wheel + R * knuckle_off_[3];
+        g.spin = R * wheel_spin_axis_;
         return g;
     }
 
