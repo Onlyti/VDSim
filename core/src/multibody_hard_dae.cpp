@@ -2,10 +2,13 @@
 
 #include "vdsim/multibody_math.hpp"
 
+#include "multibody_five_link_internal.hpp"
+
 #include <yaml-cpp/yaml.h>
 
 #include <Eigen/Dense>
 
+#include <atomic>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -16,6 +19,10 @@ namespace {
 
 constexpr double kBaumgarteAlpha = 12.0;
 constexpr double kBaumgarteBeta  = 12.0;
+
+// Five-link driven-pose solves whose link residual stayed above the acceptance limit
+// after the retry (52b D4 information item; read by five_link_solve_failure_count()).
+std::atomic<long> g_five_link_solve_failures {0};
 
 Vec3 yaml_vec3(const YAML::Node& n) {
     return Vec3(n[0].as<double>(), n[1].as<double>(), n[2].as<double>());
@@ -734,6 +741,11 @@ public:
         return "five_link driven-coordinate least-squares, see CHANGELOG";
     }
 
+    /** @brief theta_from_attach(lower_aft_attach_at(theta)) [rad] (52b F1b hook). */
+    double theta_roundtrip(double theta) const {
+        return lower_aft_theta_from_attach(lower_aft_attach_at(theta));
+    }
+
 private:
     struct Geom {
         Vec3 wheel, spin, aa, la_attach;
@@ -929,3 +941,18 @@ void step_hard_joint_dae(HardJointCornerState& state,
 }
 
 }  // namespace vdsim::mb
+
+namespace vdsim::detail {
+
+double five_link_theta_roundtrip(const mb::IHardJointDaeModel& model, double theta) {
+    const auto* fl = dynamic_cast<const mb::FiveLinkHardJointDae*>(&model);
+    if (fl == nullptr)
+        throw std::invalid_argument("five_link_theta_roundtrip: not a five-link model");
+    return fl->theta_roundtrip(theta);
+}
+
+long five_link_solve_failure_count() {
+    return mb::g_five_link_solve_failures.load();
+}
+
+}  // namespace vdsim::detail

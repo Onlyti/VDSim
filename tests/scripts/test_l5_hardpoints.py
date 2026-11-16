@@ -48,8 +48,9 @@ NAMES = {
 }
 PAIRS = (("mp_front_sedan", "ta_rear_sedan"), ("dw_front_sports", "5link_rear_sports"))
 # Changed after measurement (PO verdict 2026-11-07, 48c K4 option 1): the five-link
-# corner exports no points (layout names empty, excluded reason set).
-EXCLUDED = {"five_link": "five_link driven-coordinate least-squares, see CHANGELOG"}
+# corner exported no points. Work order 52b (judgment-line commit, before the repair):
+# the exact five-link driven pose restores the export, so no topology is excluded.
+EXCLUDED = {}
 
 
 def exported(typ):
@@ -287,14 +288,16 @@ def test_lab_trace_five_link():
             hp = tr.manifest["hardpoints"]
             check(set(hp["corners"]) == {"fl", "fr", "rl", "rr"}, "5link corners listed")
             for w in ("rl", "rr"):
-                check(hp["corners"][w]["points"] == {}, "5link %s no points" % w)
-                check(hp["corners"][w]["excluded"] == EXCLUDED["five_link"],
-                      "5link %s excluded reason" % w)
+                check(sorted(hp["corners"][w]["points"]) == sorted(NAMES["five_link"]),
+                      "5link %s points listed (52b)" % w)
+                check("excluded" not in hp["corners"][w], "5link %s not excluded (52b)" % w)
             check("excluded" not in hp["corners"]["fl"], "front not excluded")
             names = tr.channel_names() if hasattr(tr, "channel_names") else tr.channels
-            check(not any(n.startswith(("hp_rl_", "hp_rr_")) for n in names),
-                  "no five-link hp channels")
+            check(any(n.startswith("hp_rl_") for n in names)
+                  and any(n.startswith("hp_rr_") for n in names), "five-link hp channels (52b)")
             check(any(n.startswith("hp_fl_") for n in names), "front hp channels")
+            wc = tr.channel(hp["corners"]["rl"]["points"]["wheel.center"])
+            check(np.all(np.isfinite(wc)), "five-link hp finite (52b)")
             cam = tr.channel("wheel_camber")
             check(np.all(np.isfinite(cam)), "five-link camber still recorded")
 

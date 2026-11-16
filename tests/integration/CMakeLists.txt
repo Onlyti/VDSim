@@ -76,9 +76,9 @@ target_link_libraries(vdsim_l5_ref_dump PRIVATE vdsim::core)
 # by the validation preset and CI. L5Reaction.R2_* returned to the release verdict in
 # 0.8.2 (work order 47). They stay runnable (`ctest -L known_failure`) and fail visibly;
 # when the cause is fixed the test moves back into vdsim_integration_tests.
-# L5HardpointKnownFailure.K4FiveLinkPrescribedSweep: the five-link driven pose is a
-# least-squares fit, links off the K4 line; its points are not exported in 0.8.2
-# (48c K4 verdict, option 1). Information item for the repair.
+# L5HardpointKnownFailure.K4FiveLinkPrescribedSweep returned to the release verdict
+# (L5HardpointOutput.K4LinkLengthsPrescribedSweep) with the exact five-link driven pose
+# (work order 52b); the executable stays for future information items.
 # L5WheelGyro.V3_SkidpadRollMomentStrut returned to the release verdict with the strut
 # mount couple repair (work order 57 C).
 add_executable(vdsim_known_failure_tests test_l5_hardpoint_output.cpp test_l5_wheel_gyro.cpp)
@@ -93,7 +93,7 @@ target_link_libraries(vdsim_known_failure_tests PRIVATE
     GTest::gtest
     GTest::gtest_main
 )
-foreach(_kf L5HardpointKnownFailure.K4FiveLinkPrescribedSweep)
+foreach(_kf IN ITEMS)
     add_test(NAME ${_kf} COMMAND vdsim_known_failure_tests --gtest_filter=${_kf})
     set_tests_properties(${_kf} PROPERTIES LABELS known_failure)
 endforeach()
