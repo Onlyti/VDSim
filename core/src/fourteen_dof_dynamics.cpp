@@ -49,6 +49,7 @@
 
 #include "contact_frame_internal.hpp"
 #include "seven_dof_aero_internal.hpp"
+#include "steer_obs_internal.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -208,6 +209,12 @@ public:
                 if (k) {
                     const double rack_dy = (i < 2) ? steer_rad * vp_.rack_per_rad : 0.0;
                     const auto o = k->compute(wheel_travel, rack_dy);
+                    if (i < 2) {   // observation only (52b G1/G2)
+                        obs_steer_.valid = true;
+                        obs_steer_.hard_joint = false;
+                        if (i == WHEEL_FL) obs_steer_.rack_left = rack_dy;
+                        obs_steer_.travel[i] = wheel_travel;
+                    }
                     const bool right = (i == WHEEL_FR || i == WHEEL_RR);
                     const double s = right ? -1.0 : 1.0;
                     gamma[i] = s * o.camber;
@@ -414,6 +421,12 @@ public:
         const auto F = inner_->tire_forces_body();
         wl.force_world = 0.5 * (F[wheel_base] + F[wheel_base + 1]);
         const auto mot_left = axle_prescribed_motion(wheel_base, steer_rad);
+        if (wheel_base == 0) {   // observation only (52b G1/G2)
+            obs_steer_.valid = true;
+            obs_steer_.hard_joint = true;
+            obs_steer_.rack_left = mot_left.steer_rack_dy;
+            obs_steer_.travel = {{mot_left.travel_z, mot_left.travel_z}};
+        }
         auto mot_right = mot_left;
         mot_right.steer_rack_dy = -mot_left.steer_rack_dy;
         auto st_left = *st;
@@ -434,6 +447,13 @@ public:
         }
     }
 
+    /// @brief Last front steer observation (52b G1/G2); applied angles from the inner L2.
+    /// @return rack, travel and applied road-wheel angles of the last step
+    detail::FourteenDofSteerObs steer_obs() const {
+        detail::FourteenDofSteerObs o = obs_steer_;
+        o.applied = detail::seven_dof_wheel_angle_obs(*inner_);
+        return o;
+    }
     bool mb_dyn_front_enabled() const noexcept { return mb_dyn_front_; }
     bool mb_dyn_rear_enabled()  const noexcept { return mb_dyn_rear_;  }
 
@@ -726,6 +746,7 @@ private:
     std::unique_ptr<ISuspensionKinematics> kine_rear_;
 
     std::unique_ptr<mb::IMultibodySolver> mb_solver_;
+    detail::FourteenDofSteerObs obs_steer_ {};   // 52b G1/G2 observation, never read back
     bool mb_dyn_front_ {false};
     bool mb_dyn_rear_  {false};
     std::array<double, 2> mb_compliance_toe_rad_ {{0.0, 0.0}};
@@ -789,6 +810,15 @@ bool fourteen_dof_attach_multibody(IVehicleDynamics& dyn,
     p->attach_mb_corner(front_axle, topo, enable_dynamics);
     return true;
 }
+
+namespace detail {
+
+FourteenDofSteerObs fourteen_dof_steer_obs(const IVehicleDynamics& dyn) {
+    const auto* p = dynamic_cast<const FourteenDOFDynamics*>(&dyn);
+    return p ? p->steer_obs() : FourteenDofSteerObs{};
+}
+
+}  // namespace detail
 
 bool fourteen_dof_mb_dynamics_enabled(const IVehicleDynamics& dyn, int axle) {
     const auto* p = dynamic_cast<const FourteenDOFDynamics*>(&dyn);

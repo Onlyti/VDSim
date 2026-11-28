@@ -88,7 +88,12 @@ TEST(FourteenDOF, L4KinematicLevelAndAttach) {
     EXPECT_GT(std::abs(dyn->state().velocity.x()), 5.0);
 }
 
-TEST(FourteenDOF, L4MirroredRackChangesFrontSlipInSameDirection) {
+// 52b plan B (S0b list): the hardpoint front corner now applies the knuckle yaw, which
+// equals the command within the G2 band, instead of command + rack toe. The mirror check
+// becomes: both attached front wheels steer like the command (same direction as each
+// other and as the plain model), and the attached-minus-plain slip change stays inside
+// the G2 band (|cmd| <= 0.1 -> 0.005 of the plain change).
+TEST(FourteenDOF, L4MirroredRackSteersFrontWheelsWithCommand) {
     const std::string kin = std::string(VDSIM_SOURCE_DIR)
         + "/configs/parts/susp_kinematics/kin/mp_front_sedan.yaml";
     auto slip_for = [&](double steer, bool attach) {
@@ -122,9 +127,14 @@ TEST(FourteenDOF, L4MirroredRackChangesFrontSlipInSameDirection) {
         const double kinematic_r =
             (attached[vdsim::WHEEL_FR] - attached_zero[vdsim::WHEEL_FR])
             - (plain[vdsim::WHEEL_FR] - plain_zero[vdsim::WHEEL_FR]);
-        EXPECT_GT(std::abs(kinematic_l), 1e-5);
-        EXPECT_GT(std::abs(kinematic_r), 1e-5);
-        EXPECT_GT(kinematic_l * kinematic_r, 0.0);
+        const double attached_l = attached[vdsim::WHEEL_FL] - attached_zero[vdsim::WHEEL_FL];
+        const double attached_r = attached[vdsim::WHEEL_FR] - attached_zero[vdsim::WHEEL_FR];
+        const double plain_l = plain[vdsim::WHEEL_FL] - plain_zero[vdsim::WHEEL_FL];
+        const double plain_r = plain[vdsim::WHEEL_FR] - plain_zero[vdsim::WHEEL_FR];
+        EXPECT_GT(attached_l * attached_r, 0.0);
+        EXPECT_GT(attached_l * plain_l, 0.0);
+        EXPECT_LE(std::abs(kinematic_l), 0.005 * std::abs(plain_l));
+        EXPECT_LE(std::abs(kinematic_r), 0.005 * std::abs(plain_r));
     }
 
     const auto attached_zero_again = slip_for(0.0, true);

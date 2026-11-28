@@ -2,8 +2,8 @@
 //
 // Gates fixed before the implementation commit (PO 48c phase-1 and origin verdicts):
 //   K2  every L5 tick, SimOutput camber/toe == free_3d_wheel_camber/toe, bit for bit.
-//   C1  toe sign follows the product toe of theory 14 §14.16 (the locked 48b T5 table:
-//       +22.5 mm rack -> FL and FR toe both positive, -22.5 mm -> both negative).
+//   C1  toe channel = ISO wheel yaw, sign follows the knuckle yaw (52b plan B, T5 table
+//       reversed: +22.5 mm rack -> FL and FR toe both negative, -22.5 mm -> both positive).
 //   K3  |p_out - (p_yaml + dx_axle e_x)| <= 1e-9 m, right side mirrored in y, at
 //       travel 0 / rack 0, both right after the attach and after reset().
 //       dx_front = 0 - w_front.x, dx_rear = -wheelbase - w_rear.x (w = YAML wheel.center).
@@ -15,8 +15,10 @@
 //       session run.
 //   K5  symmetric input (equal bump, rack 0): right point = left point with y negated,
 //       other components equal, 1e-9 m.
-//   K6  rack_per_rad 0.08 given == key absent (L4 and L5 state bit identical); 0.04
-//       gives exactly half the L5 rack displacement of 0.08 for the same wheel command.
+//   K6  rack_per_rad 0.08 given == key absent (L4 and L5 state bit identical). Plan B
+//       (52b): an L5 hardpoint front corner derives its rack from the steering arm and
+//       ignores rack_per_rad -> 0.04 run bit identical to 0.08, one warning per process
+//       when the key differs from 0.08, none for 0.08.
 //   D2  L4 and any non-hardpoint path: camber/toe 0, valid false, no points.
 // K7 (negative check) is a manual procedure: delete the per-tick hardpoint refresh in
 // Free3DDynamics::update_corner_dae -> K4 fails; restore -> passes.
@@ -67,6 +69,8 @@
 #include "multibody_five_link_internal.hpp"
 
 #include <gtest/gtest.h>
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
 #include <yaml-cpp/yaml.h>
 
 #include <array>
@@ -74,6 +78,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -611,7 +616,7 @@ TEST(L5HardpointOutput, K2CamberToeBitIdenticalEveryTick) {
 
 // --- C1: toe sign = product toe (§14.16, locked 48b T5 rows) -----------------------
 
-TEST(L5HardpointOutput, C1ToeSignFollowsProductToe) {
+TEST(L5HardpointOutput, C1ToeSignFollowsKnuckleYaw) {
     for (const double rack_m : {+kRackM, -kRackM}) {
         SCOPED_TRACE(rack_m);
         VehicleParams vp = sedan();
@@ -629,10 +634,10 @@ TEST(L5HardpointOutput, C1ToeSignFollowsProductToe) {
             s->tick(kDt);
         }
         const SimOutput o = s->output();
-        // T5 row: +22.5 mm -> FL +4.546 deg, FR +4.554 deg; -22.5 mm -> both negative.
+        // T5 row (plan B): +22.5 mm -> FL -4.546 deg, FR -4.554 deg; -22.5 mm -> both positive.
         const double sgn = rack_m > 0.0 ? 1.0 : -1.0;
-        EXPECT_GT(sgn * o.wheel_toe[WHEEL_FL], 1.0 * kPi / 180.0);
-        EXPECT_GT(sgn * o.wheel_toe[WHEEL_FR], 1.0 * kPi / 180.0);
+        EXPECT_LT(sgn * o.wheel_toe[WHEEL_FL], -1.0 * kPi / 180.0);
+        EXPECT_LT(sgn * o.wheel_toe[WHEEL_FR], -1.0 * kPi / 180.0);
         EXPECT_FALSE(o.wheel_kin_valid[WHEEL_RL]);
         EXPECT_FALSE(o.wheel_kin_valid[WHEEL_RR]);
     }
@@ -693,6 +698,27 @@ TEST(L5HardpointOutput, D2InvalidOutsideL5HardpointPath) {
 namespace {
 
 /** Per-tick state bytes of a run (position, velocity, attitude, spins, travel, Fz). */
+/**
+ * @brief Count default-logger lines mentioning rack_per_rad while fn runs (K6, plan B).
+ * @param fn work to observe
+ * @return number of 'rack_per_rad' occurrences written to the default logger
+ */
+template <typename F>
+int count_rack_warning(F&& fn) {
+    std::ostringstream os;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(os);
+    auto logger = spdlog::default_logger();
+    logger->sinks().push_back(sink);
+    fn();
+    logger->flush();
+    logger->sinks().pop_back();
+    const std::string s = os.str();
+    int n = 0;
+    for (std::size_t p = s.find("rack_per_rad"); p != std::string::npos;
+         p = s.find("rack_per_rad", p + 1)) ++n;
+    return n;
+}
+
 std::vector<double> run_dump(const VehicleParams& vp, const char* level, bool l5) {
     SolverParams sp = l5 ? l5_dae() : SolverParams{};
     auto s = make_session(vp, sp, level);
@@ -749,28 +775,22 @@ TEST(L5HardpointOutput, K6RackPerRadExplicitDefaultIsBitIdentical) {
     }
 }
 
-TEST(L5HardpointOutput, K6RackPerRadHalfGivesHalfRack) {
-    std::array<double, NUM_WHEELS> rack_dy[2] {};
-    const double ratios[2] = {0.08, 0.04};
-    for (int r = 0; r < 2; ++r) {
-        VehicleParams vp = sedan();
-        vp.rack_per_rad = ratios[r];
-        auto s = make_session(vp, l5_dae());
-        attach_pair(*s, kPairs[1]);
-        State s0;
-        s0.position.z() = vp.cg_height;
-        s->reset(s0);
-        CmdL4 u;
-        u.steer_angle_wheel = 0.05;
-        s->set_input(u);
-        s->tick(kDt);
-        rack_dy[r] = free_3d_rack_dy(s->dynamics());
-    }
-    EXPECT_NE(rack_dy[0][WHEEL_FL], 0.0);
-    EXPECT_EQ(rack_dy[1][WHEEL_FL], 0.5 * rack_dy[0][WHEEL_FL]);
-    EXPECT_EQ(rack_dy[1][WHEEL_FR], 0.5 * rack_dy[0][WHEEL_FR]);
-    EXPECT_EQ(rack_dy[0][WHEEL_RL], 0.0);
-    EXPECT_EQ(rack_dy[0][WHEEL_RR], 0.0);
+TEST(L5HardpointOutput, K6RackPerRadIgnoredOnHardpointCorner) {
+    VehicleParams base = sedan();
+    base.rack_per_rad = 0.08;
+    VehicleParams half = sedan();
+    half.rack_per_rad = 0.04;
+    std::vector<double> a, b, c;
+    const int warn_base = count_rack_warning([&] { a = run_dump(base, "L5", true); });
+    const int warn_half = count_rack_warning([&] { b = run_dump(half, "L5", true); });
+    const int warn_again = count_rack_warning([&] { c = run_dump(half, "L5", true); });
+    ASSERT_EQ(a.size(), b.size());
+    ASSERT_EQ(b.size(), c.size());
+    EXPECT_EQ(std::memcmp(a.data(), b.data(), sizeof(double) * a.size()), 0);
+    EXPECT_EQ(std::memcmp(b.data(), c.data(), sizeof(double) * b.size()), 0);
+    EXPECT_EQ(warn_base, 0);
+    EXPECT_EQ(warn_half, 1);
+    EXPECT_EQ(warn_again, 0) << "one warning per process";
 }
 
 // --- 52b: five-link driven pose gates (F1 dynamic, F1b, F2) --------------------------

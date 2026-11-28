@@ -18,6 +18,7 @@ add_executable(vdsim_integration_tests
     test_l5_rack_travel.cpp
     test_l5_wheel_gyro.cpp
     test_l5_hardpoint_output.cpp
+    test_toe_geometry_52b.cpp
     test_cg_height_ref.cpp
     test_terrain_l5.cpp
     test_belt_transient.cpp

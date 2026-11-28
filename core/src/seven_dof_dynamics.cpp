@@ -17,6 +17,7 @@
 #include "vdsim/snapshot.hpp"
 #include "vdsim/aero.hpp"
 #include "seven_dof_aero_internal.hpp"
+#include "steer_obs_internal.hpp"
 #include "module_guard_internal.hpp"
 #include "vdsim/coordinate.hpp"
 #include "vdsim/contact_frame.hpp"
@@ -333,6 +334,10 @@ public:
         toe_ext_ = toe;
     }
 
+    /// @brief Road-wheel angles of the last tyre loop (read-only observation, 52b G1/G2).
+    /// @return steer + toe per wheel [rad, ISO yaw]
+    std::array<double, NUM_WHEELS> wheel_angle_obs() const noexcept { return obs_wheel_angle_; }
+
     void set_external_fz(
         const std::array<double, NUM_WHEELS>& fz) noexcept override {
         ext_fz_ = fz; use_ext_fz_ = true;
@@ -631,6 +636,7 @@ private:
             0.0  + toe_ext_[WHEEL_RL],
             0.0  + toe_ext_[WHEEL_RR],
         }};
+        obs_wheel_angle_ = d_wheel;   // observation only (52b G1/G2)
 
         const bool plant    = skip_kinematic_blend(vp_, ts_);
         const double speed = std::hypot(vx, vy);
@@ -1111,6 +1117,7 @@ private:
     // 51c: slots holding a user module (kept across initialize / reset).
     bool user_drivetrain_ {false}, user_brake_ {false}, user_steering_ {false};
     std::unique_ptr<ISteeringKinematics> steer_kin_;  // rack_travel → FL/FR angles
+    mutable std::array<double, NUM_WHEELS> obs_wheel_angle_ {};  // 52b G1/G2 observation
     std::array<double, NUM_WHEELS> I_wheel_ {{1.0, 1.0, 1.0, 1.0}};
 
     State state_;
@@ -1190,6 +1197,11 @@ namespace detail {
 
 void seven_dof_set_aero_ride(IVehicleDynamics& dyn, double dz, double pitch, double roll) {
     if (auto* p = dynamic_cast<SevenDOFDynamics*>(&dyn)) p->set_aero_ride(dz, pitch, roll);
+}
+
+std::array<double, NUM_WHEELS> seven_dof_wheel_angle_obs(const IVehicleDynamics& dyn) {
+    const auto* p = dynamic_cast<const SevenDOFDynamics*>(&dyn);
+    return p ? p->wheel_angle_obs() : std::array<double, NUM_WHEELS>{};
 }
 
 }  // namespace detail
