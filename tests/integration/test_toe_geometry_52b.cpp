@@ -367,6 +367,17 @@ TEST(ToeGeometry52b, G1G2_L5StandstillRackSweep) {
         const SimOutput o0 = l5_standstill(fx, 0.0);
         const auto layout_rig = l5_session(fx, rig_vehicle());
         const auto m = knuckle_points(layout_rig->dynamics());
+        {   // H5 information (not judged): absolute applied yaw vs static solve at cmd 0
+            const auto dae0 = mb::create_hard_joint_dae_model(
+                mb::SuspensionTopology::from_yaml(fixture_paths(fx)[0]));
+            for (int i = 0; i < 2; ++i) {
+                const double sgn = i == 0 ? 1.0 : -1.0;
+                const double psi0 = -sgn * dae0->pose_at_travel(o0.state.susp_compression[i],
+                                                                0.0, Vec3::Zero()).toe_rad;
+                std::printf("H5 L5 fx=%d wheel=%d delta0=%+.9e psi0=%+.9e abs_diff=%.3e info\n",
+                            fx, i, o0.wheel_toe[i], psi0, std::abs(o0.wheel_toe[i] - psi0));
+            }
+        }
         for (const bool judged : {true, false}) {
             const double* cmds = judged ? kJudged : kInfo;
             const int n = judged ? 8 : 2;
@@ -417,6 +428,15 @@ TEST(ToeGeometry52b, G1G2_L3L4StandstillRackSweep) {
                 const L34Run r0 = l34_standstill(level, fx, 0.0, hard_joint);
                 ASSERT_TRUE(r0.obs.valid);
                 ASSERT_EQ(r0.obs.hard_joint, hard_joint);
+                for (int i = 0; i < 2; ++i) {   // H5 information (not judged)
+                    const double sgn = i == 0 ? 1.0 : -1.0;
+                    const double psi0 = hard_joint
+                        ? -sgn * dae->pose_at_travel(r0.obs.travel[i], 0.0, Vec3::Zero()).toe_rad
+                        : -sgn * kin->compute(r0.obs.travel[i], 0.0).toe;
+                    std::printf("H5 %s wheel=%d delta0=%+.9e psi0=%+.9e abs_diff=%.3e info\n",
+                                tag.c_str(), i, r0.obs.applied[i], psi0,
+                                std::abs(r0.obs.applied[i] - psi0));
+                }
                 for (const bool judged : {true, false}) {
                     const double* cmds = judged ? kJudged : kInfo;
                     const int n = judged ? 8 : 2;

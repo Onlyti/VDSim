@@ -334,6 +334,10 @@ public:
         toe_ext_ = toe;
     }
 
+    /// @brief 52b plan B: front command steer 0 (the external toe carries the wheel yaw).
+    /// @param on true when the host front corner steers from its geometry
+    void set_front_steer_external(bool on) noexcept { front_steer_external_ = on; }
+
     /// @brief Road-wheel angles of the last tyre loop (read-only observation, 52b G1/G2).
     /// @return steer + toe per wheel [rad, ISO yaw]
     std::array<double, NUM_WHEELS> wheel_angle_obs() const noexcept { return obs_wheel_angle_; }
@@ -616,6 +620,7 @@ private:
             d_FL = d + frac * (d_FL_ack - d);
             d_FR = d + frac * (d_FR_ack - d);
         }
+        if (front_steer_external_) { d_FL = 0.0; d_FR = 0.0; }
 
         // ---- Per-tire velocity, slip, force ----
         std::array<Vec3,   NUM_WHEELS> F_body;
@@ -1162,6 +1167,7 @@ private:
     std::array<double, NUM_WHEELS> camber_ext_      {{0.0, 0.0, 0.0, 0.0}};
     // External per-wheel toe input (additive to Ackerman steer angle).
     std::array<double, NUM_WHEELS> toe_ext_         {{0.0, 0.0, 0.0, 0.0}};
+    bool front_steer_external_ {false};   // 52b plan B, set by the L3 / L4 host
     // External per-wheel Fz for grip (L3 dynamic load), one-shot per step.
     std::array<double, NUM_WHEELS> ext_fz_          {{0.0, 0.0, 0.0, 0.0}};
     bool use_ext_fz_ {false};
@@ -1197,6 +1203,10 @@ namespace detail {
 
 void seven_dof_set_aero_ride(IVehicleDynamics& dyn, double dz, double pitch, double roll) {
     if (auto* p = dynamic_cast<SevenDOFDynamics*>(&dyn)) p->set_aero_ride(dz, pitch, roll);
+}
+
+void seven_dof_set_front_steer_external(IVehicleDynamics& dyn, bool on) {
+    if (auto* p = dynamic_cast<SevenDOFDynamics*>(&dyn)) p->set_front_steer_external(on);
 }
 
 std::array<double, NUM_WHEELS> seven_dof_wheel_angle_obs(const IVehicleDynamics& dyn) {

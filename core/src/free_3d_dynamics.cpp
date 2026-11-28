@@ -14,6 +14,7 @@
 #include "free_3d_reaction_internal.hpp"
 #include "free_3d_rotor_internal.hpp"
 #include "free_3d_wheel_gyro_internal.hpp"
+#include "steer_geometry_internal.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -362,6 +363,7 @@ public:
             mb_topo_front_   = std::move(topo);
             mb_enabled_front_ = enable;
             mb_dae_front_ = enable ? mb::create_hard_joint_dae_model(mb_topo_front_) : nullptr;
+            rack_ratio_dae_ = nullptr;
             if (mb_dae_front_) {
                 mb_dae_front_->initialize(mb_state_[WHEEL_FL], mot);
                 mb_dae_front_->initialize(mb_state_[WHEEL_FR], mot);
@@ -474,6 +476,35 @@ public:
     std::array<double, NUM_WHEELS> wheel_inertia_obs() const noexcept { return I_wheel_; }
     std::array<double, NUM_WHEELS> wheel_toe()    const noexcept { return toe_dae_; }
     std::array<double, NUM_WHEELS> rack_dy()      const noexcept { return rack_dy_; }
+    // 52b plan B: rack ratio of the front corner DAE, probed once per attach.
+    mutable const mb::IHardJointDaeModel* rack_ratio_dae_ = nullptr;
+    mutable detail::RackRatio rack_ratio_ {};
+    /**
+     * @brief Rack ratio of the attached front corner DAE (warns once when not derivable).
+     * @return derived ratio, or the rack_per_rad fallback (derived false)
+     */
+    const detail::RackRatio& front_rack_ratio() const {
+        const mb::IHardJointDaeModel* dae = mb_dae_front_.get();
+        if (!dae) {
+            rack_ratio_ = detail::RackRatio{vp_.rack_per_rad, 0.0, false};
+            rack_ratio_dae_ = nullptr;
+            return rack_ratio_;
+        }
+        if (dae != rack_ratio_dae_) {
+            rack_ratio_ = detail::derive_rack_ratio(
+                [dae](double y) { return dae->pose_at_travel(0.0, y, Vec3::Zero()).toe_rad; },
+                vp_.rack_per_rad);
+            rack_ratio_dae_ = dae;
+            if (!rack_ratio_.derived)
+                detail::warn_rack_ratio_not_derivable("L5", rack_ratio_.dpsi_drack);
+        }
+        return rack_ratio_;
+    }
+    /// @brief True when the front hardpoint corner steers from its geometry (plan B).
+    bool front_geometry_steer() const {
+        return sp_.l5_spatial_suspension && mb_enabled_front_ && mb_dae_front_ != nullptr
+               && front_rack_ratio().derived;
+    }
     std::array<bool, NUM_WHEELS> kin_valid() const noexcept {
         std::array<bool, NUM_WHEELS> v {};
         for (int i = 0; i < NUM_WHEELS; ++i) {
@@ -735,7 +766,11 @@ private:
         }
         ctx.Fz = Fz;
         const bool rack_mode = steer_input_is_rack(vp_);
-        const double d = rack_mode ? 0.0 : steering_->apply(ctx).roadwheel_angle;
+        const double d_cmd = rack_mode ? 0.0 : steering_->apply(ctx).roadwheel_angle;
+        // 52b plan B: a geometry-steered front hardpoint corner carries the whole
+        // road-wheel yaw in its toe (knuckle rotation), so the tyre loop adds no command
+        // steer (ackerman_percent ignored there). The steering call above is kept.
+        const double d = front_geometry_steer() ? 0.0 : d_cmd;
 
         double d_FL = d, d_FR = d;
         if (!rack_mode && std::abs(d) > 1e-6 && vp_.ackerman_percent > 1e-9) {
@@ -1267,6 +1302,10 @@ private:
         const bool rack = steer_input_is_rack(vp_) && !rack_disabled;
         const double steer_rad = so.roadwheel_angle;
         const Mat3 R = state_.orientation.toRotationMatrix();
+        // 52b plan B: front rack per road-wheel rad from the corner steering arm.
+        const bool front_geo = front_geometry_steer();
+        const double k_front = front_geo ? front_rack_ratio().k : vp_.rack_per_rad;
+        if (front_geo && !rack) detail::warn_rack_per_rad_ignored_once(vp_.rack_per_rad);
         for (int i = 0; i < NUM_WHEELS; ++i) {
             const bool front = (i == WHEEL_FL || i == WHEEL_FR);
             const bool right = (i == WHEEL_FR || i == WHEEL_RR);
@@ -1283,7 +1322,7 @@ private:
             zdot_prev_[i] = mot.travel_z_dot;
             zdot_init_[i] = true;
             mot.steer_rack_dy = front
-                ? (rack ? so.rack_travel : steer_rad * vp_.rack_per_rad)
+                ? (rack ? so.rack_travel : steer_rad * k_front)
                 : 0.0;
             if (right) mot.steer_rack_dy = -mot.steer_rack_dy;
             mb::WheelLoad wl;
@@ -1291,7 +1330,9 @@ private:
             const mb::WheelPose wp = dae->step(mb_state_[i], mot, wl, dt);
             const double s = right ? -1.0 : 1.0;
             gamma_dae_[i] = s * wp.camber_rad;
-            toe_dae_[i]   = s * wp.toe_rad;
+            // 52b plan B: toe channel = ISO wheel yaw (-s * left-frame toe) on every
+            // hardpoint corner; a front corner without a rack ratio keeps the old sign.
+            toe_dae_[i]   = ((front && !front_geo) ? s : -s) * wp.toe_rad;
             rack_dy_[i]   = mot.steer_rack_dy;
             refresh_hardpoints(i, mot.steer_rack_dy);
             // Real linkage travel geometry at the current vertical travel: the wheel-centre

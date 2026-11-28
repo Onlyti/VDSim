@@ -49,6 +49,7 @@
 
 #include "contact_frame_internal.hpp"
 #include "seven_dof_aero_internal.hpp"
+#include "steer_geometry_internal.hpp"
 #include "steer_obs_internal.hpp"
 
 #include <spdlog/spdlog.h>
@@ -207,7 +208,13 @@ public:
                 ISuspensionKinematics* k = (i < 2) ? kine_front_.get()
                                                    : kine_rear_.get();
                 if (k) {
-                    const double rack_dy = (i < 2) ? steer_rad * vp_.rack_per_rad : 0.0;
+                    // 52b plan B: a front table with a rack ratio steers from it; the
+                    // right corner is the left-frame table with the mirrored rack.
+                    const bool geo_f = i < 2 && front_kine_rack_ratio().derived;
+                    const double mirror = (geo_f && i == WHEEL_FR) ? -1.0 : 1.0;
+                    const double k_rack = geo_f ? front_kine_rack_ratio().k : vp_.rack_per_rad;
+                    if (geo_f) detail::warn_rack_per_rad_ignored_once(vp_.rack_per_rad);
+                    const double rack_dy = (i < 2) ? mirror * steer_rad * k_rack : 0.0;
                     const auto o = k->compute(wheel_travel, rack_dy);
                     if (i < 2) {   // observation only (52b G1/G2)
                         obs_steer_.valid = true;
@@ -218,7 +225,7 @@ public:
                     const bool right = (i == WHEEL_FR || i == WHEEL_RR);
                     const double s = right ? -1.0 : 1.0;
                     gamma[i] = s * o.camber;
-                    toe[i]   = s * o.toe;
+                    toe[i]   = ((i >= 2 || geo_f) ? -s : s) * o.toe;
                 } else {
                     gamma[i] = (i == WHEEL_FR || i == WHEEL_RR)
                                 ? -vp_.camber_per_roll * phi_
@@ -231,6 +238,9 @@ public:
                        +k_cam * phi_, -k_cam * phi_ }};
         }
         inner_->set_camber_per_wheel(gamma);
+        // 52b plan B: a geometry-steered front corner carries the whole road-wheel yaw in
+        // toe, so the inner L2 front command steer is 0 (ackerman_percent ignored there).
+        detail::seven_dof_set_front_steer_external(*inner_, front_geometry_steer());
         inner_->set_toe_per_wheel(toe);
         // Ride slopes (work order 51): the inner aero (drag, quasi-static load of the
         // RK stages, reported tire_Fz) reads the same ride states as the load path below.
@@ -357,6 +367,7 @@ public:
     // nullptr restores the legacy camber_per_roll fallback.
     void set_kinematics_front(std::unique_ptr<ISuspensionKinematics> k) {
         kine_front_ = std::move(k);
+        rack_ratio_kine_ = nullptr;
     }
     void set_kinematics_rear(std::unique_ptr<ISuspensionKinematics> k) {
         kine_rear_ = std::move(k);
@@ -371,6 +382,7 @@ public:
             mb_dyn_front_  = enable;
             mb_state_front_ = {};
             mb_dae_front_ = enable ? mb::create_hard_joint_dae_model(mb_topo_front_) : nullptr;
+            rack_ratio_dae_ = nullptr;
             if (mb_dae_front_) mb_dae_front_->initialize(mb_state_front_, mot);
         } else {
             mb_topo_rear_ = std::move(topo);
@@ -403,7 +415,8 @@ public:
         }
         mot.travel_z = travel;
         mot.travel_z_dot = travel_dot;
-        mot.steer_rack_dy = (wheel_base == 0) ? steer_rad * vp_.rack_per_rad : 0.0;
+        // 52b plan B: front rack per road-wheel rad from the axle DAE steering arm.
+        mot.steer_rack_dy = (wheel_base == 0) ? steer_rad * front_dae_rack_ratio().k : 0.0;
         return mot;
     }
 
@@ -437,13 +450,17 @@ public:
         double toe_comp = 0.0, camber_comp = 0.0;
         mb::compliance_targets_rad(*topo, wl, toe_comp, camber_comp);
         mb_compliance_toe_rad_[wheel_base == 0 ? 0 : 1] = toe_comp;
+        // 52b plan B: toe = ISO wheel yaw (-s * left-frame toe); a front axle without a
+        // rack ratio keeps the old sign.
+        const bool geo = wheel_base != 0 || front_dae_rack_ratio().derived;
+        if (wheel_base == 0 && geo) detail::warn_rack_per_rad_ignored_once(vp_.rack_per_rad);
         for (int j = 0; j < 2; ++j) {
             const int i = wheel_base + j;
             const bool right = (i == WHEEL_FR || i == WHEEL_RR);
             const double s = right ? -1.0 : 1.0;
             const auto& wp = right ? wp_right : wp_left;
             gamma[i] = s * (wp.camber_rad + camber_comp);
-            toe[i]   = s * (wp.toe_rad + toe_comp);
+            toe[i]   = (geo ? -s : s) * (wp.toe_rad + toe_comp);
         }
     }
 
@@ -453,6 +470,58 @@ public:
         detail::FourteenDofSteerObs o = obs_steer_;
         o.applied = detail::seven_dof_wheel_angle_obs(*inner_);
         return o;
+    }
+    // 52b plan B: rack ratios of the front axle DAE and of the front kinematics, probed
+    // once per attach (warns once when not derivable).
+    mutable const mb::IHardJointDaeModel* rack_ratio_dae_ = nullptr;
+    mutable detail::RackRatio rack_ratio_dae_val_ {};
+    mutable const ISuspensionKinematics* rack_ratio_kine_ = nullptr;
+    mutable detail::RackRatio rack_ratio_kine_val_ {};
+    /**
+     * @brief Rack ratio of the front axle DAE.
+     * @return derived ratio, or the rack_per_rad fallback (derived false)
+     */
+    const detail::RackRatio& front_dae_rack_ratio() const {
+        const mb::IHardJointDaeModel* dae = mb_dae_front_.get();
+        if (!dae) {
+            rack_ratio_dae_val_ = detail::RackRatio{vp_.rack_per_rad, 0.0, false};
+            rack_ratio_dae_ = nullptr;
+            return rack_ratio_dae_val_;
+        }
+        if (dae != rack_ratio_dae_) {
+            rack_ratio_dae_val_ = detail::derive_rack_ratio(
+                [dae](double y) { return dae->pose_at_travel(0.0, y, Vec3::Zero()).toe_rad; },
+                vp_.rack_per_rad);
+            rack_ratio_dae_ = dae;
+            if (!rack_ratio_dae_val_.derived)
+                detail::warn_rack_ratio_not_derivable("L3/L4 axle", rack_ratio_dae_val_.dpsi_drack);
+        }
+        return rack_ratio_dae_val_;
+    }
+    /**
+     * @brief Rack ratio of the attached front kinematics.
+     * @return derived ratio, or the rack_per_rad fallback (derived false)
+     */
+    const detail::RackRatio& front_kine_rack_ratio() const {
+        const ISuspensionKinematics* k = kine_front_.get();
+        if (!k) {
+            rack_ratio_kine_val_ = detail::RackRatio{vp_.rack_per_rad, 0.0, false};
+            rack_ratio_kine_ = nullptr;
+            return rack_ratio_kine_val_;
+        }
+        if (k != rack_ratio_kine_) {
+            rack_ratio_kine_val_ = detail::derive_rack_ratio(
+                [k](double y) { return k->compute(0.0, y).toe; }, vp_.rack_per_rad);
+            rack_ratio_kine_ = k;
+            if (!rack_ratio_kine_val_.derived)
+                detail::warn_rack_ratio_not_derivable("L3/L4 kinematics", rack_ratio_kine_val_.dpsi_drack);
+        }
+        return rack_ratio_kine_val_;
+    }
+    /// @brief True when the front corner steers from its geometry (plan B).
+    bool front_geometry_steer() const {
+        if (mb_dyn_front_ && mb_dae_front_) return front_dae_rack_ratio().derived;
+        return kine_front_ != nullptr && front_kine_rack_ratio().derived;
     }
     bool mb_dyn_front_enabled() const noexcept { return mb_dyn_front_; }
     bool mb_dyn_rear_enabled()  const noexcept { return mb_dyn_rear_;  }
