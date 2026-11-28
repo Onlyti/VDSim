@@ -20,6 +20,12 @@
 //       squares slope of the applied wheel heading change (slip inversion) on the Kabsch
 //       knuckle yaw change in [0.95, 1.05] on every corner with >= 3 knuckle points.
 //       Trailing-arm rear (one knuckle point) is printed only.
+//   H4 guard (PO mail 62a14866, S1b): the attached front kinematics gives the rack ratio
+//       k = 1 / (d psi / d rack) only when the probe (travel 0, rack +/- 1e-4 m, central
+//       difference) is finite and |d psi / d rack| >= 1.0 rad/m (|k| <= 1 m/rad). Otherwise
+//       the front keeps the legacy rack_per_rad path (rack = cmd * rack_per_rad, no mirror,
+//       toe s * table toe, inner L2 steers d), the run stays finite and the core warns once
+//       per attached kinematics object (log text 'rack ratio not derivable').
 // Fixtures: 0 = dw_front_antidive_sample + ta_rear_sedan, 1 = dw_front_sports +
 // 5link_rear_sports (the D9-D11 rigs).
 #include "vdsim/control.hpp"
@@ -32,14 +38,22 @@
 
 #include <Eigen/SVD>
 #include <gtest/gtest.h>
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <sstream>
 #include <memory>
 #include <string>
 #include <vector>
+
+#include <unistd.h>
 
 using namespace vdsim;
 
@@ -198,7 +212,154 @@ L34Run l34_standstill(const std::string& level, int fx, double cmd, bool hard_jo
     return {detail::fourteen_dof_steer_obs(s.dynamics())};
 }
 
+/** @brief Front table without a usable rack ratio: toe = slope * rack (lookup CSV).
+ *  @param path CSV path @param slope_toe_per_rack d toe / d rack [rad/m] */
+void write_guard_table(const std::string& path, double slope_toe_per_rack) {
+    std::ofstream f(path);
+    f << "wheel_travel,steer_rack_dy,camber,toe,track_change,caster,valid\n";
+    for (double t : {-0.05, 0.0, +0.05})
+        for (double r : {-0.005, 0.0, +0.005}) {
+            char b[160];
+            std::snprintf(b, sizeof b, "%.17g,%.17g,0,%.17g,0,0,1\n", t, r, slope_toe_per_rack * r);
+            f << b;
+        }
+}
+
+/** @brief Kinematics that is finite only at rack 0 (non-finite probe, H4 case N). */
+class RackZeroOnly final : public ISuspensionKinematics {
+public:
+    /** @brief Toe 0 at rack 0, NaN elsewhere. */
+    Output compute(double, double rack) const noexcept override {
+        Output o;
+        o.toe = rack == 0.0 ? 0.0 : std::numeric_limits<double>::quiet_NaN();
+        return o;
+    }
+};
+
+/**
+ * @brief Count default-logger occurrences of the guard warning text while fn runs.
+ * @param fn work to observe
+ * @return number of 'rack ratio not derivable' occurrences
+ */
+template <typename F>
+int count_guard_warning(F&& fn) {
+    std::ostringstream os;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(os);
+    auto logger = spdlog::default_logger();
+    logger->sinks().push_back(sink);
+    fn();
+    logger->flush();
+    logger->sinks().pop_back();
+    const std::string s = os.str();
+    const std::string key = "rack ratio not derivable";
+    int n = 0;
+    for (std::size_t q = s.find(key); q != std::string::npos; q = s.find(key, q + 1)) ++n;
+    return n;
+}
+
+struct GuardRun {
+    detail::FourteenDofSteerObs obs;
+    State state;
+    int warnings {0};
+};
+
+/** @brief L3/L4 standstill run with only a front kinematics attached (H4 guard).
+ *  @param level "L3" or "L4" @param kin front kinematics @param cmd command [rad] */
+GuardRun guard_standstill(const std::string& level, std::unique_ptr<ISuspensionKinematics> kin,
+                          double cmd) {
+    const VehicleParams vp = rig_vehicle();
+    SolverParams sp;
+    SimConfig cfg;
+    cfg.nominal_dt = kDt;
+    auto tp = TireParams::from_yaml(kSrc + "/configs/parts/tire/generic_pacejka.yaml");
+    GuardRun g;
+    g.warnings = count_guard_warning([&] {
+        SimSession s(level == "L3" ? create_fourteen_dof() : create_fourteen_dof_kinematic(),
+                     create_flat_ground(0, 1), vp, TireSetup(tp), sp, cfg);
+        EXPECT_TRUE(attach_front_kinematics(s.dynamics(), std::move(kin)));
+        State s0;
+        s0.position.z() = vp.cg_height;
+        s.reset_settled(s0);
+        for (int k = 0; k < 500; ++k) {
+            CmdL4 u;
+            u.steer_angle_wheel = cmd;
+            u.brake = 1.0;
+            s.set_input(u);
+            s.tick(kDt);
+        }
+        g.obs = detail::fourteen_dof_steer_obs(s.dynamics());
+        g.state = s.output().state;
+    });
+    return g;
+}
+
+/** @brief True when the body state of a run is finite. */
+bool state_finite(const State& x) {
+    return x.position.allFinite() && x.velocity.allFinite() && x.angular_velocity.allFinite()
+           && x.orientation.coeffs().allFinite();
+}
+
 }  // namespace
+
+TEST(ToeGeometry52b, H4_KinematicsRackRatioGuardKeepsLegacy) {
+    const VehicleParams vp = rig_vehicle();
+    const std::string dir = std::filesystem::temp_directory_path().string();
+    const std::string pid = std::to_string(::getpid());
+    for (const std::string level : {"L3", "L4"}) {
+        // Case Z (d toe / d rack = 0) and case S (0.1 rad/m, below the 1.0 rad/m threshold):
+        // steered 0.05 rad, compared with the cmd-0 run of the same table.
+        for (const double slope : {0.0, 0.1}) {
+            const std::string tag = level + (slope == 0.0 ? " Z" : " S");
+            SCOPED_TRACE(tag);
+            const std::string csv = dir + "/vdsim_52b_h4_" + pid + "_" + level
+                                    + (slope == 0.0 ? "_z" : "_s") + ".csv";
+            write_guard_table(csv, slope);
+            const GuardRun r0 = guard_standstill(level, create_lookup_kinematics(csv), 0.0);
+            const double cmd = 0.05;
+            const GuardRun r = guard_standstill(level, create_lookup_kinematics(csv), cmd);
+            std::filesystem::remove(csv);
+            ASSERT_TRUE(r.obs.valid);
+            EXPECT_FALSE(r.obs.hard_joint);
+            EXPECT_TRUE(state_finite(r0.state));
+            EXPECT_TRUE(state_finite(r.state));
+            EXPECT_EQ(r.obs.rack_left, cmd * vp.rack_per_rad) << "legacy rack = cmd * rack_per_rad";
+            for (int i = 0; i < 2; ++i) {
+                const double dd = r.obs.applied[i] - r0.obs.applied[i];
+                std::printf("H4 %s wheel=%d cmd=%+.2f rack_left=%a d_applied=%a z=%a vx=%a "
+                            "wz=%a warn=%d/%d\n", tag.c_str(), i, cmd, r.obs.rack_left, dd,
+                            r.state.position.z(), r.state.velocity.x(), r.state.angular_velocity.z(),
+                            r0.warnings, r.warnings);
+                EXPECT_LE(std::abs(dd - cmd), 1e-3) << "legacy: inner L2 steers the command, wheel " << i;
+            }
+            EXPECT_EQ(r0.warnings, 1) << "one warning per attached kinematics";
+            EXPECT_EQ(r.warnings, 1) << "one warning per attached kinematics";
+        }
+        // Case N: probe not finite (table finite only at rack 0), steer 0.
+        {
+            SCOPED_TRACE(level + " N");
+            const GuardRun r = guard_standstill(level, std::make_unique<RackZeroOnly>(), 0.0);
+            ASSERT_TRUE(r.obs.valid);
+            EXPECT_TRUE(state_finite(r.state));
+            EXPECT_EQ(r.obs.rack_left, 0.0);
+            EXPECT_TRUE(std::isfinite(r.obs.applied[0]) && std::isfinite(r.obs.applied[1]));
+            std::printf("H4 %s N z=%a vx=%a wz=%a warn=%d\n", level.c_str(),
+                        r.state.position.z(), r.state.velocity.x(), r.state.angular_velocity.z(),
+                        r.warnings);
+            EXPECT_EQ(r.warnings, 1) << "one warning per attached kinematics";
+        }
+        // Control V: a usable table (|d toe / d rack| = 3.5 rad/m) warns 0 times.
+        {
+            SCOPED_TRACE(level + " V");
+            const std::string csv = dir + "/vdsim_52b_h4_" + pid + "_" + level + "_v.csv";
+            write_guard_table(csv, 3.5);
+            const GuardRun r = guard_standstill(level, create_lookup_kinematics(csv), 0.05);
+            std::filesystem::remove(csv);
+            EXPECT_TRUE(state_finite(r.state));
+            std::printf("H4 %s V warn=%d\n", level.c_str(), r.warnings);
+            EXPECT_EQ(r.warnings, 0);
+        }
+    }
+}
 
 TEST(ToeGeometry52b, G1G2_L5StandstillRackSweep) {
     for (int fx = 0; fx < 2; ++fx) {
