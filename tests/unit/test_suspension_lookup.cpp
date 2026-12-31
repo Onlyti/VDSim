@@ -163,7 +163,7 @@ TEST(FiveLinkNativeKinematics, MatchesLookupAtGridPoints) {
     auto k_n = vdsim::create_5link_native_kinematics(
         std::string(VDSIM_SOURCE_DIR) + "/configs/parts/susp_kinematics/kin/5link_rear_sports.yaml");
     auto k_l = vdsim::create_lookup_kinematics(
-        std::string(VDSIM_SOURCE_DIR) + "/docs/tasks/T30_ld4_5link/run01/sweep_3d.csv");
+        std::string(VDSIM_SOURCE_DIR) + "/docs/tasks/T30_ld4_5link/run02/sweep_3d.csv");
     for (double t : {-0.025, 0.0, +0.025}) {
         const auto on = k_n->compute(t, 0.0);
         const auto ol = k_l->compute(t, 0.0);

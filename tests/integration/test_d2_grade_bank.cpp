@@ -290,13 +290,18 @@ TEST(D2RoadLoads, L4RoadHeightDrivesExistingTravelCamberToeSweep) {
     dynamics->step(vdsim::CmdL4{}, contacts, 1e-10);
     neutral->step(vdsim::CmdL4{}, contacts, 1e-10);
 
-    ASSERT_EQ(samples->size(), 4U);
+    // 52b plan B (S0b list): an attached front kinematics is probed once for its
+    // steering geometry (travel 0, rack +h / -h) before the first step, so the first
+    // call pair is that probe and the step calls follow.
+    ASSERT_EQ(samples->size(), 6U);
     ASSERT_EQ(neutral_samples->size(), samples->size());
     // Calls are FL then FR on every step.  The first call pair is the initial
     // zero-travel state; later samples must carry the opposite road-height input
     // through z_u -> wheel_travel -> this existing sweep API.
     EXPECT_DOUBLE_EQ((*samples)[0], 0.0);
     EXPECT_DOUBLE_EQ((*samples)[1], 0.0);
+    EXPECT_DOUBLE_EQ((*samples)[2], 0.0);
+    EXPECT_DOUBLE_EQ((*samples)[3], 0.0);
     const double fl_travel = (*samples)[samples->size() - 2];
     const double fr_travel = (*samples)[samples->size() - 1];
     EXPECT_GT(fl_travel, 1e-5);

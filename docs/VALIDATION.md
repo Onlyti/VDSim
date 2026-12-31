@@ -83,16 +83,15 @@ version and the new numbers have to land in the same commit.
 
 <!-- VALIDATION-CURRENCY BEGIN -->
 ```text
-tests:    744/744
+tests:    751/751
 config:   cmake --preset validation && cmake --build --preset validation && ctest --preset validation
 presets:  CMakePresets.json@c98fe5e64c842faaeb06598af46476f3507c18a6
 toolchain: cmake 3.31.10
-commit:   6fe105a396dea3d79901c90a2e2caa1a73673c0a
-date:     2026-11-17
+commit:   33b9ad6d4982ea387a3e2231b12985d922f72b1f
+date:     2026-12-31
 excluded: gui_v3_e2e (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
 excluded: gui_v3_api_smoke (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
 excluded: closedloop_wallclock_timing (label timing, excluded by the validation test preset: wall-clock S6/S7 verdicts depend on host load -- local low-load evidence in the work order 31 PR description)
-excluded: L5HardpointKnownFailure.K4FiveLinkPrescribedSweep (known_failure -- five-link driven pose is a least-squares fit, link lengths off the K4 line; points not exported in 0.8.2, 48c K4 verdict option 1)
 ```
 <!-- VALIDATION-CURRENCY END -->
 
@@ -186,6 +185,70 @@ folded into the re-baselined table above.
   sedan must be understeer (K>0), which it is. The magnitude depends on the tire
   cornering stiffness in the config.
 
+### Hardpoint steer geometry and five-link driven pose (work order 52b, 0.9.0)
+
+Bars fixed before the data (S1 commit 5b04b78, S1b cee24e3; numbers not changed after):
+
+| Gate | Quantity | Bar | S3 result (S2 commit 5f88ff1) |
+| --- | --- | --- | --- |
+| G1 | L3/L4/L5 hardpoint front corner at rest, rack sweep: \|delta - psi_Kabsch\| (change from the zero-command run) | <= max(5e-4 rad, 0.01 \|cmd\|) | worst 0.15 of the bar (L5), 0.53 (hard-joint L3/L4) |
+| G2 | r1 = applied / command - 1, each side | \|cmd\| <= 0.1: 0.005; <= 0.2: 0.015; <= 0.3: 0.035; > 0.3: info | pass; info at 0.4 rad up to +0.045 |
+| G3 | applied toe / geometric toe in heave and roll | [0.95, 1.05] | 0.995 to 1.002 |
+| G4 | L2 and paths without a hardpoint corner vs 1343c3d | bit-identical | identical |
+| H4 | kinematics table with \|d psi / d rack\| < 1.0 rad/m or not finite | legacy rack_per_rad, one warning, no NaN | pass |
+| F1 / F1b / F2 / N1 / F3 / C1 | five-link exact pose (52b) | unchanged | pass |
+| F5 | L5DaePitch P1_Sports25, K3_RelaxedSports25 | q_rms <= 1e-3 rad/s, growth < 0.5 | pass |
+| F5 | L5DaePitch P1_Sports35, K3_RelaxedSports35 | same bar | pass: q_rms 6.51e-5 / 6.58e-5 rad/s (S5 on f1307874, after the fixture correction) |
+| P10 | antidive / sports skidpad roll budget | D/S within +-2 % | pass (-0.0008 %, +0.04 %) |
+
+- delta = -s * toe (s = +1 left, -1 right), ISO yaw. psi_Kabsch = knuckle yaw from the
+  hardpoint rotation. The absolute zero-command gap \|delta0 - psi0\| is printed as
+  information only (about 6e-6 rad on L5).
+- Behaviour against 0.8.x: on main the sports DAE at 25 m/s was stable only because the
+  rear five-link least-squares bump steer (+1.94 deg at +30 mm, exact geometry -0.65 deg)
+  cancelled the reversed toe sign on the compression side; on rebound both had the same
+  sign. Neither repair alone is stable at 25 m/s, so they ship together. The read-back of
+  that cancellation is a non-blind repeat of an earlier probe (low evidence weight).
+- F3 (bit-identical vs the base) has a stated exception: L3/L4/L5 hardpoint corners.
+- `FiveLinkNativeKinematics.MatchesLookupAtGridPoints` compares against a table regenerated
+  from the corrected rear geometry (`docs/tasks/T30_ld4_5link/run02/`, generator script
+  kept there; tolerance 5e-3 and travel grid unchanged). The run01 table is kept as history.
+- The D0 flat-contact L4 fixture (`tests/fixtures/d0_flat_contact_l4_baseline.csv`) has the CI
+  image as its reference environment (Ubuntu 22.04, glibc 2.35, gcc-11); its tolerances (force
+  1e-9 N, state 1e-12) are unchanged. The steering-arm trigonometry of this repair amplifies the
+  libm last-bit difference between glibc 2.31 and 2.35 to about 5.5e-9 N, so on an Ubuntu 20.04
+  host this one test is expected to fail.
+- S3 definition note: the S3 definition wrote the registered count as 749; the actual
+  registration is 751 and 749 ran (the two Sports35 tests were excluded until the fixture
+  criteria were fixed). The gate numbers were not affected and were not edited.
+
+### Sports fixture correction criteria (S4, fixed before Sports35 was run)
+
+- C1 rear five-link roll steer in [-0.10, 0] deg/deg (+ = oversteer).
+  **Source grade 2** (forum posts, student projects and thesis model values). No primary
+  source (SAE / textbook page) was reachable before S4; a later primary source is
+  recorded as information only and does not change this release.
+- C2 front double wishbone roll steer <= +0.48 deg/deg (the value before correction); the front
+  is corrected (front tie rod inner point z, +/-20 mm) only if C3 fails (user decision
+  PROP-3527 option 1). The front staying outside the usual understeer range is listed under
+  CHANGELOG Known limitations.
+- C3 steady-state circle, ISO 4138 constant radius, R = 40 m, v = 6.3 / 8.9 / 11.0 /
+  12.6 m/s, 10 s settle + 5 s, last 2 s mean of the two front road-wheel angles,
+  least-squares slope of delta against a_y: K > 0 (understeer).
+- C4 static toe and camber unchanged.
+- Criteria file sha256: `e157d59e821686c56475d0bb52bdd10562185e0cecb904725c2c2f97ceaead2e`.
+- Correction applied: rear five-link toe link chassis z +6.5 mm (commit b58d443); front unchanged.
+- After correction: C1 rear -0.0445 deg/deg (was +0.3323), C2 front +0.4767 deg/deg (unchanged),
+  C3 K = +0.70 deg/(m/s2) on the four fixed speeds, C4 static toe/camber change 0 rad.
+  Roll steer = central difference at +/-10 mm travel, axle roll = travel / 0.78 m (rear),
+  0.79 m (front); core pose and the independent Python solver agree to 1e-6 deg/deg.
+- C3 discriminating power (limit): with the default tyre (`lugre.enabled: true`) the slip
+  angle stays near 0 below about 3.7 m/s2, and the front slides in one step above it
+  (cause not confirmed, see CHANGELOG Known limitations). The
+  fixed four-speed K is positive mostly because of the 12.6 m/s point; the fixture before
+  correction also passes (K +0.59). Slope over the points below the first slide: -0.105
+  before, +0.0004 after the correction. The fixed definition was kept as written.
+
 ## Honest limitations (what is NOT validated)
 
 - **No published cross-validation against a commercial reference (CarMaker /
@@ -231,6 +294,10 @@ folded into the re-baselined table above.
   emergent loop critical speed, and per-corner camber matching the standalone L4 DAE to
   < 1.3e-4 rad. Quarter-car heave 1.33 vs 1.41 Hz analytic (`L5Strut.*`). See
   `docs/design/L5_6DOF_MULTIBODY.md`.
+- **Hardpoint steer geometry (0.9.0):** the rack ratio of a hardpoint front corner is
+  linear, probed at zero travel (applied vs command up to about 2.5 % at 0.3 rad on the
+  sports fixture); no rack stroke limit is modelled (about 85 mm of rack at 0.3 rad); the
+  rear roll steer range behind the sports fixture is from secondary sources.
 
 ## Reproducing the whole report
 
@@ -239,3 +306,7 @@ cmake --build build -j && (cd build && ctest --output-on-failure)   # count in t
 python3 apps/validation/run_validation.py    # ISO 7401/4138/3888 -> REPORT.md
 python3 fmi_export/test_roundtrip.py          # FMU vs native
 ```
+
+Local canonical runs that have to match CI bit-for-bit (the D0 L4 fixture) are done inside an
+`ubuntu:22.04` container with gcc-11, CMake 3.31.10 and the CI Python pins, using the preset
+commands of the currency block.

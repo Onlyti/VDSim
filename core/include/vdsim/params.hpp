@@ -143,8 +143,9 @@ struct VehicleParams {
     // Low-speed tyre option (work order 57). Empty or "off" = tyres as given; "relaxed" =
     // belt slip relaxation on every wheel with a low-speed floor (tire_low_speed.hpp).
     std::string tire_low_speed;
-    // Tie-rod rack travel per road-wheel rad [m/rad] on the hardpoint paths (L4 native
-    // kinematics, L5 corner model) when the command is a road-wheel angle. Must be > 0.
+    // Tie-rod rack travel per road-wheel rad [m/rad], used only on L2, paths without a hardpoint
+    // front corner and as the fallback when no rack ratio is derivable. L3 / L4 / L5 hardpoint
+    // front corners derive it from the steering arm and ignore it (warns once if not 0.08). > 0.
     double rack_per_rad {0.08};
     // Dynamic-steering Rack EOM params (used only when ISteeringSystem outputs mode=Dynamic).
     bool   steering_dynamic {false}; // true → DynamicSteering (Rack EOM, accepts torque/rate)

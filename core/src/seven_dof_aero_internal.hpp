@@ -18,4 +18,11 @@ namespace vdsim::detail {
  */
 void seven_dof_set_aero_ride(IVehicleDynamics& dyn, double dz, double pitch, double roll);
 
+/**
+ * @brief Mark the front road-wheel yaw as carried by the external toe (52b plan B).
+ * @param dyn inner L2 model (no-op on any other model)
+ * @param on true: front command steer d_FL = d_FR = 0, toe_ext holds the wheel yaw
+ */
+void seven_dof_set_front_steer_external(IVehicleDynamics& dyn, bool on);
+
 }  // namespace vdsim::detail

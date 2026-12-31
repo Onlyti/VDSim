@@ -30,10 +30,12 @@ constexpr double kDt = 1e-3;
 constexpr double kRackM = 0.0225;
 constexpr double kTol = 0.02;
 
-// Locked T5 table (product toe [deg], PO 48b phase-1). Do not edit after lock.
+// Locked T5 table (PO 48b phase-1), sign reversed by the toe repair plan B (PO 52b S0
+// fix, 2026-11-28): the toe channel is the ISO wheel yaw (knuckle rotation), so the
+// 48b product-toe magnitudes keep and the signs flip. Do not edit after this lock.
 constexpr double kT5[2][4] = {
-    /* +22.5 mm */ {+4.546251, +4.554464, 0.0, 0.0},
-    /* -22.5 mm */ {-4.554464, -4.546251, 0.0, 0.0},
+    /* +22.5 mm */ {-4.546251, -4.554464, 0.0, 0.0},
+    /* -22.5 mm */ {+4.554464, +4.546251, 0.0, 0.0},
 };
 
 /** Test-only physical rack source; CmdL4 keeps its wheel-angle contract. */

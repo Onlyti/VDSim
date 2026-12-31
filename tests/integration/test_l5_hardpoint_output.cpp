@@ -2,8 +2,8 @@
 //
 // Gates fixed before the implementation commit (PO 48c phase-1 and origin verdicts):
 //   K2  every L5 tick, SimOutput camber/toe == free_3d_wheel_camber/toe, bit for bit.
-//   C1  toe sign follows the product toe of theory 14 §14.16 (the locked 48b T5 table:
-//       +22.5 mm rack -> FL and FR toe both positive, -22.5 mm -> both negative).
+//   C1  toe channel = ISO wheel yaw, sign follows the knuckle yaw (52b plan B, T5 table
+//       reversed: +22.5 mm rack -> FL and FR toe both negative, -22.5 mm -> both positive).
 //   K3  |p_out - (p_yaml + dx_axle e_x)| <= 1e-9 m, right side mirrored in y, at
 //       travel 0 / rack 0, both right after the attach and after reset().
 //       dx_front = 0 - w_front.x, dx_rear = -wheelbase - w_rear.x (w = YAML wheel.center).
@@ -15,8 +15,10 @@
 //       session run.
 //   K5  symmetric input (equal bump, rack 0): right point = left point with y negated,
 //       other components equal, 1e-9 m.
-//   K6  rack_per_rad 0.08 given == key absent (L4 and L5 state bit identical); 0.04
-//       gives exactly half the L5 rack displacement of 0.08 for the same wheel command.
+//   K6  rack_per_rad 0.08 given == key absent (L4 and L5 state bit identical). Plan B
+//       (52b): an L5 hardpoint front corner derives its rack from the steering arm and
+//       ignores rack_per_rad -> 0.04 run bit identical to 0.08, one warning per process
+//       when the key differs from 0.08, none for 0.08.
 //   D2  L4 and any non-hardpoint path: camber/toe 0, valid false, no points.
 // K7 (negative check) is a manual procedure: delete the per-tick hardpoint refresh in
 // Free3DDynamics::update_corner_dae -> K4 fails; restore -> passes.
@@ -28,6 +30,35 @@
 // MacPherson, trailing arm and double wishbone, thresholds unchanged. The five-link
 // prescribed sweep moved to the known_failure executable (L5HardpointKnownFailure.*) as
 // an information item, and FiveLinkCornerExportsNoPoints asserts the exclusion.
+//
+// Work order 52b (judgment-line commit, before the repair; PO verdicts 379433d4 / D1-D6,
+// 8601fb08 / D2): the five-link driven pose becomes an exact 6x6 solve (five link lengths
+// + the lower_aft knuckle point's projected angle about the chassis axis = theta) and the
+// theta sign follows lower_aft_attach_at (+Y rotation). Its points are exported again:
+// excluded_type() is empty, FiveLinkCornerExportsPoints replaces FiveLinkCornerExportsNoPoints,
+// and the five-link prescribed sweep is back in K4LinkLengthsPrescribedSweep (the
+// known_failure test L5HardpointKnownFailure.K4FiveLinkPrescribedSweep is removed). Gates:
+//   F1  static: K4LinkLengthsPrescribedSweep on 5link_rear_sports (initialize() at each
+//       travel of +-30 mm, link change <= 1e-6 m, wheel.center z - static z == travel
+//       within 1e-6 m; the part has no rack, so the rack axis collapses to 0).
+//       dynamic: FiveLinkPose52b.F1DrivenRampLinkLengths, the 48c diagnosis drive (from
+//       travel 0, 1 s linear ramp to the travel with travel_z_dot given, vertical load
+//       3000 N, 3 s at dt 1 ms): link change <= 1e-6 m after EVERY step, and at the end
+//       of the 3 s |wheel.center z - static z - travel| <= 1e-6 m (the "really moves"
+//       check; judged at the end because the Baumgarte transient of the ramp corners is
+//       not a pose error). Travels -30, -20, -10, +10, +20, +30 mm.
+//   F1b FiveLinkPose52b.F1bThetaRoundTrip: |theta_from(attach(theta)) - theta| <= 1e-12
+//       rad over theta in [-0.4, 0.4] rad (step 0.01).
+//   F2  FiveLinkPose52b.F2StaticPoseMatchesDesign: initialize() at travel 0, rack 0 ->
+//       every knuckle point and the wheel centre equal the part YAML within 1e-6 m.
+//   K2/K3/K4/K5 (F5) now judge the five-link corner too (sports pair), same lines.
+//   D4  information: the process-wide count of driven-pose solves that stayed above the
+//       residual limit after the retry is printed by the F1 tests (reported if nonzero).
+// F3 (bit identity off the five-link L4/L5 paths), F4 (information tables) and N1 are
+// driver procedures (~/q52b, definition in the judgment-line commit message mail):
+//   N1a revert only the theta sign fix -> F1b and F1 static fail; restore -> pass.
+//   N1b revert only the 6x6 formulation (back to the 7-residual fit) -> F1 dynamic fails;
+//       restore -> pass.
 #include "vdsim/control.hpp"
 #include "vdsim/interfaces.hpp"
 #include "vdsim/multibody.hpp"
@@ -35,7 +66,11 @@
 #include "vdsim/sim_session.hpp"
 #include "vdsim/suspension.hpp"
 
+#include "multibody_five_link_internal.hpp"
+
 #include <gtest/gtest.h>
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
 #include <yaml-cpp/yaml.h>
 
 #include <array>
@@ -43,6 +78,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -88,8 +124,9 @@ const std::map<std::string, std::vector<std::string>> kNames = {
                    "links.toe_link.chassis", "links.toe_link.knuckle", "wheel.center"}},
 };
 
-/** Topologies whose points the L5 session does not export (48c K4 verdict, option 1). */
-bool excluded_type(const std::string& type) { return type == "five_link"; }
+/** Topologies whose points the L5 session does not export: none since 52b (the 48c K4
+ *  five-link exclusion is lifted by the exact driven pose). */
+bool excluded_type(const std::string& /*type*/) { return false; }
 
 /** Names the session exports for a topology: none for an excluded one. */
 const std::vector<std::string>& exported_names(const std::string& type) {
@@ -361,8 +398,9 @@ void k4_prescribed_sweep(const char* stem, double& worst) {
 }  // namespace
 
 TEST(L5HardpointOutput, K4LinkLengthsPrescribedSweep) {
-    // Five-link excluded from the export (header note); its sweep is a known_failure item.
-    const char* stems[] = {"mp_front_sedan", "ta_rear_sedan", "dw_front_sports"};
+    // 52b F1 static: the five-link sweep is judged again (header note).
+    const char* stems[] = {"mp_front_sedan", "ta_rear_sedan", "dw_front_sports",
+                           "5link_rear_sports"};
     for (const char* stem : stems) {
         SCOPED_TRACE(stem);
         double worst = 0.0;
@@ -370,16 +408,6 @@ TEST(L5HardpointOutput, K4LinkLengthsPrescribedSweep) {
         EXPECT_LE(worst, kTolLink);
     }
 }
-
-#ifdef VDSIM_KNOWN_FAILURE_TESTS
-// Information item (PO verdict 48c K4, option 1): the five-link driven pose does not
-// keep its link lengths to the K4 line. Kept runnable as the evidence for the repair.
-TEST(L5HardpointKnownFailure, K4FiveLinkPrescribedSweep) {
-    double worst = 0.0;
-    k4_prescribed_sweep("5link_rear_sports", worst);
-    EXPECT_LE(worst, kTolLink);
-}
-#endif  // VDSIM_KNOWN_FAILURE_TESTS
 
 // --- K4 on the session output + rack sweep check ------------------------------------
 
@@ -508,16 +536,16 @@ TEST(L5HardpointOutput, K5MirrorSessionSymmetricBump) {
     }
 }
 
-// --- Five-link exclusion: no points, camber/toe still reported ----------------------
+// --- Five-link export restored (52b): points and camber/toe reported ----------------
 
-TEST(L5HardpointOutput, FiveLinkCornerExportsNoPoints) {
+TEST(L5HardpointOutput, FiveLinkCornerExportsPoints) {
     const VehicleParams vp = sedan();
     auto s = make_session(vp, l5_dae());
     attach_pair(*s, kPairs[1]);
     ASSERT_EQ(load_kin(kPairs[1].rear).type, "five_link");
     const HardpointLayout lay = free_3d_hardpoint_layout(s->dynamics());
-    EXPECT_TRUE(lay.names[1].empty());
-    EXPECT_EQ(lay.excluded[1], "five_link driven-coordinate least-squares, see CHANGELOG");
+    EXPECT_EQ(lay.names[1], kNames.at("five_link"));
+    EXPECT_TRUE(lay.excluded[1].empty());
     EXPECT_TRUE(lay.excluded[0].empty());
     State s0;
     s0.position.z() = vp.cg_height;
@@ -527,6 +555,7 @@ TEST(L5HardpointOutput, FiveLinkCornerExportsNoPoints) {
     s->reset_settled(s0);
     double max_rear_camber = 0.0;
     const int n_front = static_cast<int>(kNames.at("double_wishbone").size());
+    const int n_rear = static_cast<int>(kNames.at("five_link").size());
     for (int k = 0; k < 500; ++k) {
         CmdL4 u;
         u.throttle = 0.3;
@@ -537,8 +566,8 @@ TEST(L5HardpointOutput, FiveLinkCornerExportsNoPoints) {
         const auto hp = free_3d_wheel_hardpoints(s->dynamics());
         for (int i : {WHEEL_RL, WHEEL_RR}) {
             ASSERT_TRUE(o.wheel_kin_valid[i]);
-            ASSERT_EQ(o.hardpoints[i].count, 0);
-            ASSERT_EQ(hp[i].count, 0);
+            ASSERT_EQ(o.hardpoints[i].count, n_rear);
+            ASSERT_EQ(hp[i].count, n_rear);
             max_rear_camber = std::max(max_rear_camber, std::abs(o.wheel_camber[i]));
         }
         for (int i : {WHEEL_FL, WHEEL_FR}) ASSERT_EQ(o.hardpoints[i].count, n_front);
@@ -587,7 +616,7 @@ TEST(L5HardpointOutput, K2CamberToeBitIdenticalEveryTick) {
 
 // --- C1: toe sign = product toe (§14.16, locked 48b T5 rows) -----------------------
 
-TEST(L5HardpointOutput, C1ToeSignFollowsProductToe) {
+TEST(L5HardpointOutput, C1ToeSignFollowsKnuckleYaw) {
     for (const double rack_m : {+kRackM, -kRackM}) {
         SCOPED_TRACE(rack_m);
         VehicleParams vp = sedan();
@@ -605,10 +634,10 @@ TEST(L5HardpointOutput, C1ToeSignFollowsProductToe) {
             s->tick(kDt);
         }
         const SimOutput o = s->output();
-        // T5 row: +22.5 mm -> FL +4.546 deg, FR +4.554 deg; -22.5 mm -> both negative.
+        // T5 row (plan B): +22.5 mm -> FL -4.546 deg, FR -4.554 deg; -22.5 mm -> both positive.
         const double sgn = rack_m > 0.0 ? 1.0 : -1.0;
-        EXPECT_GT(sgn * o.wheel_toe[WHEEL_FL], 1.0 * kPi / 180.0);
-        EXPECT_GT(sgn * o.wheel_toe[WHEEL_FR], 1.0 * kPi / 180.0);
+        EXPECT_LT(sgn * o.wheel_toe[WHEEL_FL], -1.0 * kPi / 180.0);
+        EXPECT_LT(sgn * o.wheel_toe[WHEEL_FR], -1.0 * kPi / 180.0);
         EXPECT_FALSE(o.wheel_kin_valid[WHEEL_RL]);
         EXPECT_FALSE(o.wheel_kin_valid[WHEEL_RR]);
     }
@@ -669,6 +698,27 @@ TEST(L5HardpointOutput, D2InvalidOutsideL5HardpointPath) {
 namespace {
 
 /** Per-tick state bytes of a run (position, velocity, attitude, spins, travel, Fz). */
+/**
+ * @brief Count default-logger lines mentioning rack_per_rad while fn runs (K6, plan B).
+ * @param fn work to observe
+ * @return number of 'rack_per_rad' occurrences written to the default logger
+ */
+template <typename F>
+int count_rack_warning(F&& fn) {
+    std::ostringstream os;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(os);
+    auto logger = spdlog::default_logger();
+    logger->sinks().push_back(sink);
+    fn();
+    logger->flush();
+    logger->sinks().pop_back();
+    const std::string s = os.str();
+    int n = 0;
+    for (std::size_t p = s.find("rack_per_rad"); p != std::string::npos;
+         p = s.find("rack_per_rad", p + 1)) ++n;
+    return n;
+}
+
 std::vector<double> run_dump(const VehicleParams& vp, const char* level, bool l5) {
     SolverParams sp = l5 ? l5_dae() : SolverParams{};
     auto s = make_session(vp, sp, level);
@@ -725,26 +775,111 @@ TEST(L5HardpointOutput, K6RackPerRadExplicitDefaultIsBitIdentical) {
     }
 }
 
-TEST(L5HardpointOutput, K6RackPerRadHalfGivesHalfRack) {
-    std::array<double, NUM_WHEELS> rack_dy[2] {};
-    const double ratios[2] = {0.08, 0.04};
-    for (int r = 0; r < 2; ++r) {
-        VehicleParams vp = sedan();
-        vp.rack_per_rad = ratios[r];
-        auto s = make_session(vp, l5_dae());
-        attach_pair(*s, kPairs[1]);
-        State s0;
-        s0.position.z() = vp.cg_height;
-        s->reset(s0);
-        CmdL4 u;
-        u.steer_angle_wheel = 0.05;
-        s->set_input(u);
-        s->tick(kDt);
-        rack_dy[r] = free_3d_rack_dy(s->dynamics());
+TEST(L5HardpointOutput, K6RackPerRadIgnoredOnHardpointCorner) {
+    VehicleParams base = sedan();
+    base.rack_per_rad = 0.08;
+    VehicleParams half = sedan();
+    half.rack_per_rad = 0.04;
+    std::vector<double> a, b, c;
+    const int warn_base = count_rack_warning([&] { a = run_dump(base, "L5", true); });
+    const int warn_half = count_rack_warning([&] { b = run_dump(half, "L5", true); });
+    const int warn_again = count_rack_warning([&] { c = run_dump(half, "L5", true); });
+    ASSERT_EQ(a.size(), b.size());
+    ASSERT_EQ(b.size(), c.size());
+    EXPECT_EQ(std::memcmp(a.data(), b.data(), sizeof(double) * a.size()), 0);
+    EXPECT_EQ(std::memcmp(b.data(), c.data(), sizeof(double) * b.size()), 0);
+    EXPECT_EQ(warn_base, 0);
+    EXPECT_EQ(warn_half, 1);
+    EXPECT_EQ(warn_again, 0) << "one warning per process";
+}
+
+// --- 52b: five-link driven pose gates (F1 dynamic, F1b, F2) --------------------------
+
+namespace {
+
+const char* const kFiveLinkStem = "5link_rear_sports";
+
+std::unique_ptr<mb::IHardJointDaeModel> five_link_model() {
+    return mb::create_hard_joint_dae_model(
+        mb::SuspensionTopology::from_yaml(kKin + std::string(kFiveLinkStem) + ".yaml"));
+}
+
+}  // namespace
+
+TEST(FiveLinkPose52b, F1DrivenRampLinkLengths) {
+    const KinYaml k = load_kin(kFiveLinkStem);
+    ASSERT_EQ(k.type, "five_link");
+    const auto model = five_link_model();
+    const std::vector<std::string> names = model->hardpoint_names();
+    ASSERT_EQ(names, kNames.at("five_link"));
+    const int iw = index_of(names, "wheel.center");
+    std::map<std::string, Vec3> design;
+    for (const auto& [nm, v] : k.pts) design[nm] = v;
+    const long fail0 = detail::five_link_solve_failure_count();
+    for (int a : {-3, -2, -1, 1, 2, 3}) {
+        const double travel = 0.010 * a;
+        SCOPED_TRACE(travel);
+        mb::HardJointCornerState st;
+        mb::PrescribedCornerMotion mot;
+        model->initialize(st, mot);                       // travel 0
+        mb::WheelLoad wl;
+        wl.force_world = Vec3(0.0, 0.0, 3000.0);
+        double worst = 0.0;
+        std::array<Vec3, kMaxWheelHardpoints> out {};
+        for (int i = 0; i < 3000; ++i) {
+            mot.travel_z = travel * std::min(1.0, i / 1000.0);
+            mot.travel_z_dot = i < 1000 ? travel / 1.0 : 0.0;
+            model->step(st, mot, wl, kDt);
+            std::array<Vec3, mb::kMaxCornerHardpoints> raw {};
+            const int n = model->hardpoints_at(st, 0.0, raw);
+            ASSERT_EQ(n, static_cast<int>(names.size()));
+            mb::corner_points_to_vehicle(raw, n, false, 0.0, out);
+            worst = std::max(worst, max_link_error(k.type, names, out, design));
+        }
+        const double dz = out[iw].z() - design.at("wheel.center").z() - travel;
+        mb::HardJointCornerState st0;
+        mb::PrescribedCornerMotion m0;
+        m0.travel_z = travel;
+        model->initialize(st0, m0);
+        std::printf("[F1 dynamic] travel %+.3f m: max link change %.3e m, end z error "
+                    "%.3e m, theta dyn %.12f static %.12f diff %.3e rad\n",
+                    travel, worst, dz, st.q, st0.q, st.q - st0.q);
+        EXPECT_LE(worst, kTolLink);
+        EXPECT_LE(std::abs(dz), kTolLink);
     }
-    EXPECT_NE(rack_dy[0][WHEEL_FL], 0.0);
-    EXPECT_EQ(rack_dy[1][WHEEL_FL], 0.5 * rack_dy[0][WHEEL_FL]);
-    EXPECT_EQ(rack_dy[1][WHEEL_FR], 0.5 * rack_dy[0][WHEEL_FR]);
-    EXPECT_EQ(rack_dy[0][WHEEL_RL], 0.0);
-    EXPECT_EQ(rack_dy[0][WHEEL_RR], 0.0);
+    std::printf("[D4 info] five-link solve failures during F1 dynamic: %ld\n",
+                detail::five_link_solve_failure_count() - fail0);
+}
+
+TEST(FiveLinkPose52b, F1bThetaRoundTrip) {
+    const auto model = five_link_model();
+    double worst = 0.0;
+    for (int i = -40; i <= 40; ++i) {
+        const double th = 0.01 * i;
+        worst = std::max(worst, std::abs(detail::five_link_theta_roundtrip(*model, th) - th));
+    }
+    std::printf("[F1b] max |theta_from(attach(theta)) - theta| = %.3e rad\n", worst);
+    EXPECT_LE(worst, 1e-12);
+    const auto dw = mb::create_hard_joint_dae_model(
+        mb::SuspensionTopology::from_yaml(kKin + std::string("dw_front_sports.yaml")));
+    EXPECT_THROW(detail::five_link_theta_roundtrip(*dw, 0.1), std::invalid_argument);
+}
+
+TEST(FiveLinkPose52b, F2StaticPoseMatchesDesign) {
+    const KinYaml k = load_kin(kFiveLinkStem);
+    const auto model = five_link_model();
+    const std::vector<std::string> names = model->hardpoint_names();
+    mb::HardJointCornerState st;
+    mb::PrescribedCornerMotion mot;                       // travel 0, rack 0
+    model->initialize(st, mot);
+    std::array<Vec3, mb::kMaxCornerHardpoints> raw {};
+    const int n = model->hardpoints_at(st, 0.0, raw);
+    ASSERT_EQ(n, static_cast<int>(names.size()));
+    double worst = 0.0;
+    for (int j = 0; j < n; ++j) {
+        const double e = (raw[j] - k.pts.at(names[j])).norm();
+        worst = std::max(worst, e);
+        EXPECT_LE(e, kTolLink) << names[j];
+    }
+    std::printf("[F2] max static point error %.3e m\n", worst);
 }
