@@ -9,7 +9,8 @@ carries vehicle data or run outputs that must not leave the repository:
 * a run-output directory (``ARTIFACT_DIRS``) anywhere in the path,
 
 and refuses a wheel that lacks the public generic presets or the Python
-modules the entry points import.  Usage: ``verify_wheel_packaging.py <file> ...``
+modules the entry points import, or a Windows wheel without the MSVC C++
+runtime (``msvcp140*.dll``) its extension imports.  Usage: ``verify_wheel_packaging.py <file> ...``
 with ``.whl`` and/or ``.tar.gz`` files.
 """
 from __future__ import annotations
@@ -31,6 +32,8 @@ GENERIC_PRESETS = ("vdsim_configs/vehicles/generic_sedan.yaml",
 #: Wheel members the entry points and documented imports need.
 REQUIRED_MODULES = ("vdsim_lab.py", "vdsim_plant.py", "catalog/__init__.py",
                     "quickstart.py")
+#: DLL name prefix a Windows wheel must carry (delvewheel may add a hash).
+WINDOWS_RUNTIME_PREFIX = "msvcp140"
 
 
 def archive_members(path: Path) -> list[str]:
@@ -86,6 +89,10 @@ def verify_archive(path: Path) -> None:
   for need in REQUIRED_MODULES:
     if not any(n == need or n.endswith("/" + need) for n in names):
       raise SystemExit(f"FAIL {path.name}: missing {need}")
+  if "-win" in path.name and not any(
+      n.rsplit("/", 1)[-1].lower().startswith(WINDOWS_RUNTIME_PREFIX)
+      and n.lower().endswith(".dll") for n in names):
+    raise SystemExit(f"FAIL {path.name}: no {WINDOWS_RUNTIME_PREFIX}*.dll bundled")
   print(f"OK {path.name}: yaml={len(yaml)} forbidden=0 generic presets=yes "
         f"modules=yes")
 
