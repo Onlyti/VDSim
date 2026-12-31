@@ -148,6 +148,7 @@ nav:
       - Running VDSim: RUNNING.md
       - "Configuration files (batch / scenario / comms)": CONFIG_GUIDE.md
       - "Experiment API (Python harness)": EXPERIMENT_API.md
+      - "Trace and render": TRACE_AND_RENDER.md
       - "Closed-loop plant tutorial (VDSimPlant)": VDSIM_PLANT_TUTORIAL.md
       - "RL environment (vdsim_rl)": RL_GUIDE.md
       - "Actuator model guide": ACTUATOR_GUIDE.md
