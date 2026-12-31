@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2755,8 +2755,7 @@ plant. This is the "compose a vehicle from parts" UX for the parameters.</p>
 <h2 id="existing-infrastructure-reuse">Existing infrastructure (reuse)<a class="headerlink" href="#existing-infrastructure-reuse" title="Permanent link">&para;</a></h2>
 <ul>
 <li>GUI "Plant (vehicle · tire · actuator)" builder window (<code>gui/index.html</code>
-  <code>win_plant</code>/<code>plant_body</code>) + live param edit via <code>POST /api/vehicle|tire|actuator|
-  sensors</code> -&gt; <code>Runner.set_params</code> (re-applies to the live plant).</li>
+  <code>win_plant</code>/<code>plant_body</code>) + live param edit via <code>POST /api/vehicle|tire|actuator| sensors</code> -&gt; <code>Runner.set_params</code> (re-applies to the live plant).</li>
 <li><code>GET /api/tire/curves</code> (tire curve data), <code>/api/actuator/step</code> (step response).</li>
 <li><code>.tir</code> import already exists at lib level: <code>python/tir_to_yaml.py</code> +
   <code>TireParams::from_tir</code> — needs a GUI entry point + a sample library.</li>
@@ -2827,7 +2826,7 @@ This is a small WS1/WS2 bridge — call it WS2-0.</p>
 </tbody>
 </table>
 <p>Recommended order: WS2-0 (bridge) -&gt; WS2-1 (suspension; all params exist, ARB now
-functional, self-contained) -&gt; WS2-&#8532;/4 (brake/steer/drivetrain, share the bridge)
+functional, self-contained) -&gt; WS2-2/3/4 (brake/steer/drivetrain, share the bridge)
 -&gt; WS2-5 (tire import) -&gt; WS2-6 (engine stub, finished in v0.3).</p>
 <h2 id="per-workshop-pattern">Per-workshop pattern<a class="headerlink" href="#per-workshop-pattern" title="Permanent link">&para;</a></h2>
 <ul>

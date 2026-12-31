@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3770,8 +3770,7 @@ spring 이 정적 상태보다 신장됨 — 해당 corner 가 들리거나(rebo
 <blockquote>
 <p><strong>[VDSim impl] § 6.3 — Sprung EoM 코드</strong></p>
 <p><code>derivatives_vertical()</code> 의 corner loop 가 <code>delta = z + ry*phi - rx*th</code> 로
-heave/pitch/roll 을 한 번에, roll EoM 은 <code>dphi_dot = (M_roll_spring -
-K_arb*phi + m_s*ay*h)/Ixx</code> (<code>M_roll_spring = sum ry_i*F_i</code>).</p>
+heave/pitch/roll 을 한 번에, roll EoM 은 <code>dphi_dot = (M_roll_spring - K_arb*phi + m_s*ay*h)/Ixx</code> (<code>M_roll_spring = sum ry_i*F_i</code>).</p>
 <p><strong>[VDSim impl] § 6.3 — spring-유도 roll stiffness 정량</strong></p>
 <p>sedan default 의 axle roll stiffness 는 spring 에서 유도:
 <span class="arithmatex">\((k_l+k_r)(T_w/2)^2 = (30000+30000)\cdot(0.775)^2 \approx 36\)</span> kN·m/rad/axle

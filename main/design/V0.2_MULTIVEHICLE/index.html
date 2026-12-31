@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2909,8 +2909,7 @@ carry <code>vehicle_id</code> for free; <code>kCmdBytes</code>/<code>kStateBytes
 </ul>
 <h2 id="runtime-cosimrealtime_servercpp-world">Runtime — <code>cosim/realtime_server.cpp</code> -&gt; world<a class="headerlink" href="#runtime-cosimrealtime_servercpp-world" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Hold <code>std::vector</code> of per-vehicle entries: <code>{ IVehicleDynamics, State, last Cmd,
-  cmd_recv_time, vehicle_id, spawn pose }</code>.</li>
+<li>Hold <code>std::vector</code> of per-vehicle entries: <code>{ IVehicleDynamics, State, last Cmd, cmd_recv_time, vehicle_id, spawn pose }</code>.</li>
 <li>One shared environment (<code>IContactProvider</code>) and one shared clock; step every
   vehicle each tick with the same <code>dt</code>.</li>
 <li>Per tick: drain the CMD socket, demux by <code>vehicle_id</code> -&gt; per-vehicle ZOH, and

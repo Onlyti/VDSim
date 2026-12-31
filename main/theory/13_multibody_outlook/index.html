@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3494,8 +3494,7 @@ reference 이므로, gain 이 ±5 % 안에 들면 kinematic 모델의 신뢰성�
 <h2 id="1314-vdsim">13.14 VDSim 구현 노트<a class="headerlink" href="#1314-vdsim" title="Permanent link">&para;</a></h2>
 <blockquote>
 <p><strong>[VDSim impl] § 13.3 — multibody.hpp 데이터 모형</strong></p>
-<p><code>core/include/vdsim/multibody.hpp</code> (M0 stub): <code>RigidBody</code>, <code>enum JointType
-{ Ball, Revolute, Cylindrical, Prismatic, Universal, Rigid }</code>, <code>Joint</code>,
+<p><code>core/include/vdsim/multibody.hpp</code> (M0 stub): <code>RigidBody</code>, <code>enum JointType { Ball, Revolute, Cylindrical, Prismatic, Universal, Rigid }</code>, <code>Joint</code>,
 <code>Bushing</code> (6-DOF k/c), <code>Hardpoint</code>, <code>SuspensionTopology</code>, <code>IMultibodySolver</code>
 (<code>forward_kinematics</code> / <code>quasi_static_compliance</code> / <code>step_dynamics</code>).</p>
 <p><strong>[VDSim impl] § 13.4 — topology config</strong></p>

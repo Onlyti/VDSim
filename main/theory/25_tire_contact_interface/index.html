@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3095,8 +3095,7 @@ ISO roll-camber 패턴(<code>+g, -g, +g, -g</code>)에서는 좌/우 <code>Mx</c
 <h2 id="253-contact-kinematics">25.3 공유 contact-kinematics 모듈<a class="headerlink" href="#253-contact-kinematics" title="Permanent link">&para;</a></h2>
 <p>slip / <code>Re</code> / camber migration 의 정의는 한 곳(<code>vdsim/tire_contact.hpp</code> 의
 <code>tire_contact_kinematics</code>)에만 있다. 네 dynamics model 이 모두 이것을 호출하므로
-정의가 model 마다 달라질 수 없다. 반환은 <code>{kappa, alpha, Re, vsx, vsy, contact_dy,
-contact_dz}</code> 이다.</p>
+정의가 model 마다 달라질 수 없다. 반환은 <code>{kappa, alpha, Re, vsx, vsy, contact_dy, contact_dz}</code> 이다.</p>
 <h2 id="254-inverted-tire-interface-kinematics-in-wrench-out">25.4 Inverted tire interface — kinematics-in / wrench-out<a class="headerlink" href="#254-inverted-tire-interface-kinematics-in-wrench-out" title="Permanent link">&para;</a></h2>
 <p>예전 <code>ITireModel</code> 은 "slip-in / force-out" 이었다: dynamics 가 slip 을 계산해서
 <code>compute(Fz, kappa, alpha, ...)</code> 에 넘겼다. 그래서 새 타이어(다른 slip law, transient,

@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2888,8 +2888,7 @@ validatable model, and lets L5 share the inverted tire interface like L2/L3.</p>
   <code>SolverParams::l5_spatial_suspension</code> (default false keeps the penalty-at-hub path
   byte-stable; all 364 prior tests unchanged). Per corner: an unsprung mass <code>m_u[i]</code> with a
   travel DOF reusing <code>State::susp_compression/velocity[i]</code> along the body-up (strut) axis.
-  Tire-spring acts on the unsprung via an effective penetration <code>pen = pen_rigid -
-  comp·(ez·n)</code> (the wheel centre rides <code>comp</code> above the rigid hub the contact provider
+  Tire-spring acts on the unsprung via an effective penetration <code>pen = pen_rigid - comp·(ez·n)</code> (the wheel centre rides <code>comp</code> above the rigid hub the contact provider
   assumed); the strut spring+damper carries the sprung corner with a static preload so
   <code>comp=0</code> is the ride position, tops out at <code>F_susp=0</code> (no coilover tension), bump/droop
   clamps on travel. The vertical body↔wheel coupling goes through the strut (the strut-axis

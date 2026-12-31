@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2997,8 +2997,7 @@ roll-center(≈wheel-center 높이) lateral jacking. 완전 해소는 DAE travel
 contact-patch 감도 <code>s_c=R·dw_c/dθ</code>, ground roll center)가 들어와야 할 듯. 코드는 <code>T_RCPC</code> 토글.</p>
 <p><strong>디버그 인프라</strong>(working tree, WIP patch에 미포함 — env-gated, 기본 off):
 <code>strut_demo_dump</code> 모드 <code>rolltest</code>(roll 교란 eigenvalue)·<code>airspin [wx wy wz]</code>(자유회전)+
-<code>flatsteer</code>(energy/threshold). core env: <code>VDSIM_PENALTY/NOTANG/NOJACK/NOMRQ/NOMTR/NOBIAS/
-NOMZ/WORLDZ/RCPFIX/RCPC/NOVCOMP/NODAE/PEN1</code>. harness env: <code>VDSIM_STEER/STIFF/CDAMP</code>.</p>
+<code>flatsteer</code>(energy/threshold). core env: <code>VDSIM_PENALTY/NOTANG/NOJACK/NOMRQ/NOMTR/NOBIAS/ NOMZ/WORLDZ/RCPFIX/RCPC/NOVCOMP/NODAE/PEN1</code>. harness env: <code>VDSIM_STEER/STIFF/CDAMP</code>.</p>
 <h2 id="_1">목표<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <p>B1 strut(코너당 vertical 1-DOF 점질량 + one-way pseudo-force)은 루프(360° 회전·고-g)에서
 에너지 ~85kJ 비물리적 주입 — 모델이 아니라 <strong>수치적으로 비일관</strong>(원칙 위반: 모델은 근사 OK,

@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2821,8 +2821,7 @@ part for the ISO baseline / stunt scenes), pacejka "legacy tests preserved").</p
 <li><strong>DONE</strong> (<code>42c82f3</code>) <code>create_legacy_stunt_dof</code> + entire fourteen_dof stunt_ mode +
    kinematic loop rail + legacy test deleted; stunt = Free3D (Ld5) only. 266 green.</li>
 <li><strong>DONE</strong> (<code>ed62b53</code>) old "vehicles"-format scene loaders removed:
-   <code>legacy_vehicle_row</code> / <code>fleet_spec_from_legacy_vehicle_row</code> + the <code>elif
-   data.get("vehicles")</code> dispatch. <code>import_scene_v3</code> now requires <code>fleet</code>;
+   <code>legacy_vehicle_row</code> / <code>fleet_spec_from_legacy_vehicle_row</code> + the <code>elif data.get("vehicles")</code> dispatch. <code>import_scene_v3</code> now requires <code>fleet</code>;
    <code>_import_run_config_doc</code> kept as the single canonical fleet loader (output
    "vehicles" key unchanged). 266 green; fleet import smoke verified.</li>
 <li><strong>DONE</strong> Re-grep <code>from_legacy</code>/<code>*_compat</code>: no dead residue. <code>catalog_legacy_registry</code>

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3085,8 +3085,7 @@ format, byte-compatible with the server. (See <code>cosim/test_udp_client.py</co
 </span></code></pre></div>
 A campaign expands explicit scenarios + parameter <code>sweep</code> (cartesian grid) +
 <code>monte_carlo</code> into runs, executes them in a process pool, and writes per-run CSV +
-<code>summary.csv</code> (params + metrics). Metrics: <code>cte_rms, cte_max, peak_ay, max_Fz,
-vmax, dist, lap_time, rms_slip</code>. (See <a href="../design/BATCH_RUNNER/">BATCH_RUNNER</a>.)</p>
+<code>summary.csv</code> (params + metrics). Metrics: <code>cte_rms, cte_max, peak_ay, max_Fz, vmax, dist, lap_time, rms_slip</code>. (See <a href="../design/BATCH_RUNNER/">BATCH_RUNNER</a>.)</p>
 <h3 id="d-interactive-gui-real-time-viewer-drive-by-feel">D. Interactive GUI (real-time viewer, drive-by-feel)<a class="headerlink" href="#d-interactive-gui-real-time-viewer-drive-by-feel" title="Permanent link">&para;</a></h3>
 <p><div class="language-sh highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>python3<span class="w"> </span>gui/server.py<span class="w"> </span>--port<span class="w"> </span><span class="m">8100</span><span class="w">              </span><span class="c1"># browser viewer + live sim</span>
 </span></code></pre></div>

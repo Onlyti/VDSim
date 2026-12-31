@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2887,8 +2887,7 @@ the plant is swapped. Reference behaviour: <code>~/vla_design/sim/closed_loop_si
    <code>drive_split_front=0.5</code> in the yaml and make Ld2 split <code>Fx_total</code> by it. (No per-axle CmdL1.)</li>
 <li><strong>Friction circle = combined slip is mandatory.</strong> The headline acceptance case is
    <strong>brake+turn simultaneously on the low-μ patch</strong> (the pre-brake narrative), NOT lateral-only.</li>
-<li><strong>friction patch provider = per-wheel contact-point μ.</strong> <code>create_friction_patch_ground(
-   base_mu, [(x0,x1,mu)])</code>, straight road so s=x. Per-wheel (front enters the patch before
+<li><strong>friction patch provider = per-wheel contact-point μ.</strong> <code>create_friction_patch_ground( base_mu, [(x0,x1,mu)])</code>, straight road so s=x. Per-wheel (front enters the patch before
    rear = real time lag), an upgrade over the Python CG-single-μ plant. μ(x,y) general would
    give split-μ for free, but x-interval is sufficient for P1.</li>
 <li><strong>Metric lives in analysis (MPC side), NOT the plant.</strong> The plant exposes RAW GT only:

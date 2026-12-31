@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3228,8 +3228,7 @@ model defect. 317 ctest. See <code>external/chrono_parity/README.md</code>.</p>
 T2.1 — <code>belt_relax()</code> primitive in <code>vdsim/belt_tire.hpp</code> (first-order, exact
 exponential, frozen at standstill) + unit tests. T2.2 — wired into seven_dof
 (L2/L3-inner) MF path (relax kappa/alpha). T2.3 — LuGre stacking (relax the slip
-velocity feeding v_r). T2.4 — free_3d (L5) MF + LuGre. Opt-in <code>BeltTireParams
-{enabled, sigma_lat, sigma_long}</code> (default off -&gt; no ISO/L2/L3 drift). <strong>Validation:</strong>
+velocity feeding v_r). T2.4 — free_3d (L5) MF + LuGre. Opt-in <code>BeltTireParams {enabled, sigma_lat, sigma_long}</code> (default off -&gt; no ISO/L2/L3 drift). <strong>Validation:</strong>
 <code>test_belt_validation.cpp</code> — steady unchanged, early response suppressed at t=tau,
 more lag at lower speed (the sigma/|Vx| scaling). 291 ctest. Theory:
 <a href="../../theory/21_belt_transient/"><code>theory/21_belt_transient.md</code></a>.

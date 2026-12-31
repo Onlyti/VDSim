@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1877,6 +1877,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Notes on specific results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hardpoint-steer-geometry-and-five-link-driven-pose-work-order-52b-090" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardpoint steer geometry and five-link driven pose (work order 52b, 0.9.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sports-fixture-correction-criteria-s4-fixed-before-sports35-was-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sports fixture correction criteria (S4, fixed before Sports35 was run)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2984,6 +3012,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Notes on specific results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hardpoint-steer-geometry-and-five-link-driven-pose-work-order-52b-090" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardpoint steer geometry and five-link driven pose (work order 52b, 0.9.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sports-fixture-correction-criteria-s4-fixed-before-sports35-was-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sports fixture correction criteria (S4, fixed before Sports35 was run)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3157,16 +3213,15 @@ the CMake that performed the
 measurement -- a toolchain bump is a re-measurement trigger, so the new
 version and the new numbers have to land in the same commit.</p>
 <!-- VALIDATION-CURRENCY BEGIN -->
-<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tests:    744/744
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tests:    751/751
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>config:   cmake --preset validation &amp;&amp; cmake --build --preset validation &amp;&amp; ctest --preset validation
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>presets:  CMakePresets.json@c98fe5e64c842faaeb06598af46476f3507c18a6
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>toolchain: cmake 3.31.10
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>commit:   6fe105a396dea3d79901c90a2e2caa1a73673c0a
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>date:     2026-11-17
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>commit:   33b9ad6d4982ea387a3e2231b12985d922f72b1f
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>date:     2026-12-31
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>excluded: gui_v3_e2e (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>excluded: gui_v3_api_smoke (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>excluded: closedloop_wallclock_timing (label timing, excluded by the validation test preset: wall-clock S6/S7 verdicts depend on host load -- local low-load evidence in the work order 31 PR description)
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>excluded: L5HardpointKnownFailure.K4FiveLinkPrescribedSweep (known_failure -- five-link driven pose is a least-squares fit, link lengths off the K4 line; points not exported in 0.8.2, 48c K4 verdict option 1)
 </span></code></pre></div>
 <!-- VALIDATION-CURRENCY END -->
 
@@ -3389,6 +3444,123 @@ folded into the re-baselined table above.</p>
   sedan must be understeer (K&gt;0), which it is. The magnitude depends on the tire
   cornering stiffness in the config.</li>
 </ul>
+<h3 id="hardpoint-steer-geometry-and-five-link-driven-pose-work-order-52b-090">Hardpoint steer geometry and five-link driven pose (work order 52b, 0.9.0)<a class="headerlink" href="#hardpoint-steer-geometry-and-five-link-driven-pose-work-order-52b-090" title="Permanent link">&para;</a></h3>
+<p>Bars fixed before the data (S1 commit 5b04b78, S1b cee24e3; numbers not changed after):</p>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Quantity</th>
+<th>Bar</th>
+<th>S3 result (S2 commit 5f88ff1)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1</td>
+<td>L3/L4/L5 hardpoint front corner at rest, rack sweep: |delta - psi_Kabsch| (change from the zero-command run)</td>
+<td>&lt;= max(5e-4 rad, 0.01 |cmd|)</td>
+<td>worst 0.15 of the bar (L5), 0.53 (hard-joint L3/L4)</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>r1 = applied / command - 1, each side</td>
+<td>|cmd| &lt;= 0.1: 0.005; &lt;= 0.2: 0.015; &lt;= 0.3: 0.035; &gt; 0.3: info</td>
+<td>pass; info at 0.4 rad up to +0.045</td>
+</tr>
+<tr>
+<td>G3</td>
+<td>applied toe / geometric toe in heave and roll</td>
+<td>[0.95, 1.05]</td>
+<td>0.995 to 1.002</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>L2 and paths without a hardpoint corner vs 1343c3d</td>
+<td>bit-identical</td>
+<td>identical</td>
+</tr>
+<tr>
+<td>H4</td>
+<td>kinematics table with |d psi / d rack| &lt; 1.0 rad/m or not finite</td>
+<td>legacy rack_per_rad, one warning, no NaN</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>F1 / F1b / F2 / N1 / F3 / C1</td>
+<td>five-link exact pose (52b)</td>
+<td>unchanged</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>F5</td>
+<td>L5DaePitch P1_Sports25, K3_RelaxedSports25</td>
+<td>q_rms &lt;= 1e-3 rad/s, growth &lt; 0.5</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>F5</td>
+<td>L5DaePitch P1_Sports35, K3_RelaxedSports35</td>
+<td>same bar</td>
+<td>pass: q_rms 6.51e-5 / 6.58e-5 rad/s (S5 on f1307874, after the fixture correction)</td>
+</tr>
+<tr>
+<td>P10</td>
+<td>antidive / sports skidpad roll budget</td>
+<td>D/S within +-2 %</td>
+<td>pass (-0.0008 %, +0.04 %)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>delta = -s * toe (s = +1 left, -1 right), ISO yaw. psi_Kabsch = knuckle yaw from the
+  hardpoint rotation. The absolute zero-command gap |delta0 - psi0| is printed as
+  information only (about 6e-6 rad on L5).</li>
+<li>Behaviour against 0.8.x: on main the sports DAE at 25 m/s was stable only because the
+  rear five-link least-squares bump steer (+1.94 deg at +30 mm, exact geometry -0.65 deg)
+  cancelled the reversed toe sign on the compression side; on rebound both had the same
+  sign. Neither repair alone is stable at 25 m/s, so they ship together. The read-back of
+  that cancellation is a non-blind repeat of an earlier probe (low evidence weight).</li>
+<li>F3 (bit-identical vs the base) has a stated exception: L3/L4/L5 hardpoint corners.</li>
+<li><code>FiveLinkNativeKinematics.MatchesLookupAtGridPoints</code> compares against a table regenerated
+  from the corrected rear geometry (<code>docs/tasks/T30_ld4_5link/run02/</code>, generator script
+  kept there; tolerance 5e-3 and travel grid unchanged). The run01 table is kept as history.</li>
+<li>The D0 flat-contact L4 fixture (<code>tests/fixtures/d0_flat_contact_l4_baseline.csv</code>) has the CI
+  image as its reference environment (Ubuntu 22.04, glibc 2.35, gcc-11); its tolerances (force
+  1e-9 N, state 1e-12) are unchanged. The steering-arm trigonometry of this repair amplifies the
+  libm last-bit difference between glibc 2.31 and 2.35 to about 5.5e-9 N, so on an Ubuntu 20.04
+  host this one test is expected to fail.</li>
+<li>S3 definition note: the S3 definition wrote the registered count as 749; the actual
+  registration is 751 and 749 ran (the two Sports35 tests were excluded until the fixture
+  criteria were fixed). The gate numbers were not affected and were not edited.</li>
+</ul>
+<h3 id="sports-fixture-correction-criteria-s4-fixed-before-sports35-was-run">Sports fixture correction criteria (S4, fixed before Sports35 was run)<a class="headerlink" href="#sports-fixture-correction-criteria-s4-fixed-before-sports35-was-run" title="Permanent link">&para;</a></h3>
+<ul>
+<li>C1 rear five-link roll steer in [-0.10, 0] deg/deg (+ = oversteer).
+  <strong>Source grade 2</strong> (forum posts, student projects and thesis model values). No primary
+  source (SAE / textbook page) was reachable before S4; a later primary source is
+  recorded as information only and does not change this release.</li>
+<li>C2 front double wishbone roll steer &lt;= +0.48 deg/deg (the value before correction); the front
+  is corrected (front tie rod inner point z, &plusmn;20 mm) only if C3 fails (user decision
+  PROP-3527 option 1). The front staying outside the usual understeer range is listed under
+  CHANGELOG Known limitations.</li>
+<li>C3 steady-state circle, ISO 4138 constant radius, R = 40 m, v = 6.3 / 8.9 / 11.0 /
+  12.6 m/s, 10 s settle + 5 s, last 2 s mean of the two front road-wheel angles,
+  least-squares slope of delta against a_y: K &gt; 0 (understeer).</li>
+<li>C4 static toe and camber unchanged.</li>
+<li>Criteria file sha256: <code>e157d59e821686c56475d0bb52bdd10562185e0cecb904725c2c2f97ceaead2e</code>.</li>
+<li>Correction applied: rear five-link toe link chassis z +6.5 mm (commit b58d443); front unchanged.</li>
+<li>After correction: C1 rear -0.0445 deg/deg (was +0.3323), C2 front +0.4767 deg/deg (unchanged),
+  C3 K = +0.70 deg/(m/s2) on the four fixed speeds, C4 static toe/camber change 0 rad.
+  Roll steer = central difference at &plusmn;10 mm travel, axle roll = travel / 0.78 m (rear),
+  0.79 m (front); core pose and the independent Python solver agree to 1e-6 deg/deg.</li>
+<li>C3 discriminating power (limit): with the default tyre (<code>lugre.enabled: true</code>) the slip
+  angle stays near 0 below about 3.7 m/s2, and the front slides in one step above it
+  (cause not confirmed, see CHANGELOG Known limitations). The
+  fixed four-speed K is positive mostly because of the 12.6 m/s point; the fixture before
+  correction also passes (K +0.59). Slope over the points below the first slide: -0.105
+  before, +0.0004 after the correction. The fixed definition was kept as written.</li>
+</ul>
 <h2 id="honest-limitations-what-is-not-validated">Honest limitations (what is NOT validated)<a class="headerlink" href="#honest-limitations-what-is-not-validated" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>No published cross-validation against a commercial reference (CarMaker /
@@ -3434,12 +3606,19 @@ folded into the re-baselined table above.</p>
   emergent loop critical speed, and per-corner camber matching the standalone L4 DAE to
   &lt; 1.3e-4 rad. Quarter-car heave 1.33 vs 1.41 Hz analytic (<code>L5Strut.*</code>). See
   <code>docs/design/L5_6DOF_MULTIBODY.md</code>.</li>
+<li><strong>Hardpoint steer geometry (0.9.0):</strong> the rack ratio of a hardpoint front corner is
+  linear, probed at zero travel (applied vs command up to about 2.5 % at 0.3 rad on the
+  sports fixture); no rack stroke limit is modelled (about 85 mm of rack at 0.3 rad); the
+  rear roll steer range behind the sports fixture is from secondary sources.</li>
 </ul>
 <h2 id="reproducing-the-whole-report">Reproducing the whole report<a class="headerlink" href="#reproducing-the-whole-report" title="Permanent link">&para;</a></h2>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>cmake<span class="w"> </span>--build<span class="w"> </span>build<span class="w"> </span>-j<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="o">(</span><span class="nb">cd</span><span class="w"> </span>build<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>ctest<span class="w"> </span>--output-on-failure<span class="o">)</span><span class="w">   </span><span class="c1"># count in the currency block</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>python3<span class="w"> </span>apps/validation/run_validation.py<span class="w">    </span><span class="c1"># ISO 7401/4138/3888 -&gt; REPORT.md</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>python3<span class="w"> </span>fmi_export/test_roundtrip.py<span class="w">          </span><span class="c1"># FMU vs native</span>
 </span></code></pre></div>
+<p>Local canonical runs that have to match CI bit-for-bit (the D0 L4 fixture) are done inside an
+<code>ubuntu:22.04</code> container with gcc-11, CMake 3.31.10 and the CI Python pins, using the preset
+commands of the currency block.</p>
 
 
 

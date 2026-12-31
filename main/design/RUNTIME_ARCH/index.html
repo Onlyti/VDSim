@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2913,8 +2913,7 @@ owners of a live simulation</strong> and <strong>multiple incompatible comm path
 <p>Three rules:</p>
 <ol>
 <li>
-<p><strong>[3] Sync API is the foundation.</strong> <code>Simulation.step / set_control /
-   get_data</code> is the only stepping path for offline/batch. (<code>python/vdsim_lab.py</code>,
+<p><strong>[3] Sync API is the foundation.</strong> <code>Simulation.step / set_control / get_data</code> is the only stepping path for offline/batch. (<code>python/vdsim_lab.py</code>,
    <code>tools/vdsim_batch.py</code>, the <code>vdsim</code> .so.)</p>
 </li>
 <li>
@@ -3032,8 +3031,7 @@ The existing <code>cosim/</code> is branch [2].</p>
 <ul>
 <li><strong>Setup = draft session:</strong> <code>Runner.apply_setup()</code> updates in-memory run spec;
   <code>_setup_snapshot()</code> feeds SSE until ▶ Play.</li>
-<li><strong>Play:</strong> <code>_materialize_run_config()</code> → <code>runs/live/run_config.yaml</code> → <code>vdsim_realtime
-  --scenario=…</code>; SSE switches to cosim STATE. Override dir: env <code>VDSIM_RUN_DIR</code>.</li>
+<li><strong>Play:</strong> <code>_materialize_run_config()</code> → <code>runs/live/run_config.yaml</code> → <code>vdsim_realtime --scenario=…</code>; SSE switches to cosim STATE. Override dir: env <code>VDSIM_RUN_DIR</code>.</li>
 <li><strong>Single page:</strong> <code>gui/app.html</code> — SIM bar, fleet tree, setup panel, 3D, telemetry.</li>
 <li>See also <code>docs/design/V0.2_GUI_REDESIGN.md</code>, <code>docs/HANDOFF.md</code> §6b.</li>
 </ul>

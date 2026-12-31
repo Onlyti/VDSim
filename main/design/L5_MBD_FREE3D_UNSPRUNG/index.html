@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2897,14 +2897,12 @@ acts on the free particle along the real normal -&gt; general surface; every bod
 is a two-point element -&gt; energy-consistent.</p>
 <h2 id="model">Model<a class="headerlink" href="#model" title="Permanent link">&para;</a></h2>
 <p>Per corner i, world frame. <code>u_hat = R.col(2)</code> (strut axis = body up; MR = 1 first cut).
-- DOF (in <code>State</code>): <code>unsprung_pos[i]</code> (x_u), <code>unsprung_vel[i]</code> (v_u). <code>susp_compression /
-  velocity</code> are now DERIVED strut-axis travel <code>(x_u-mount).u_hat</code> (DAE / FMI / cosim
+- DOF (in <code>State</code>): <code>unsprung_pos[i]</code> (x_u), <code>unsprung_vel[i]</code> (v_u). <code>susp_compression / velocity</code> are now DERIVED strut-axis travel <code>(x_u-mount).u_hat</code> (DAE / FMI / cosim
   contract preserved).
 - mount = <code>p + R*rb_i</code>; <code>v_mount = R*(v_body + omega x rb_i)</code>.
 - Strut (soft, along u_hat): <code>F_susp = F_preload + k*comp + c*comp_dot + F_stop</code>,
   <code>comp = (x_u-mount).u_hat</code>. Pushes wheel down (<code>-F_susp u_hat</code>), body up (<code>+F_susp u_hat</code>).
-- Bushing (stiff perpendicular = rigid links, penalty): <code>F_bush = -k_link*rel_perp -
-  c_link*vrel_perp</code>, <code>k_link = 1e8 N/m</code>, critically damped.
+- Bushing (stiff perpendicular = rigid links, penalty): <code>F_bush = -k_link*rel_perp - c_link*vrel_perp</code>, <code>k_link = 1e8 N/m</code>, critically damped.
 - Tire on the wheel: the contact provider samples the surface AT the wheel particle
   (<code>wheel_world_positions</code> returns <code>unsprung_pos</code> when the model maintains it), so
   <code>contacts[i].penetration</code> is the true penetration of the actual wheel on any curved surface

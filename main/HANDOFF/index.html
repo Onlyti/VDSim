@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3267,15 +3267,14 @@ Pre-publish: <code>python3 tools/verify_wheel_packaging.py wheelhouse/*.whl</cod
 - <code>e5fb2c6</code> — VDSimPlant wiring → <strong>thesis-only</strong></p>
 <p><strong>Develop on <code>main</code> going forward;</strong> thesis = VLA delivery / hotfix only.</p>
 <h2 id="0-2026-06-18-pre-main-cleanup-agreed-items-3579-done">0. 2026-06-18 pre-main cleanup (agreed items 3–5,7–9) — DONE<a class="headerlink" href="#0-2026-06-18-pre-main-cleanup-agreed-items-3579-done" title="Permanent link">&para;</a></h2>
-<p><strong>Shipped (&#8537;/2 deferred — interface discussion pending):</strong>
+<p><strong>Shipped (1/6/2 deferred — interface discussion pending):</strong>
 - <strong>#4 <code>tire(wheel)</code></strong> — <code>IVehicleDynamics::tire(int)</code> on L1/L2/L5; pybind <code>dyn.tire(wheel=0)</code>
 - <strong>#5 steer lag</strong> — <code>vp.steer_deadtime_s</code> → <code>ActuatorModel</code> (direct path uses actuator, removed <code>direct_steer_lag_</code>)
 - <strong>#8 ladder lowering</strong> — <code>ladder_lowering.hpp</code> centralises 1500×5 / 600 / 4000 (ISO frozen)
 - <strong>#7 friction canonical</strong> — <code>create_friction_patch_ground</code> → wide-y polygon + <code>PolygonFrictionGround</code>; <code>make_friction_ground()</code> + <code>FrictionMapConfig</code>
 - <strong>#3 session factory</strong> — <code>make_direct_control_session(vp, TireSetup, sp, opts)</code>; <code>make_vla_plant_session</code> = shim
 - <strong>#9 thin plant</strong> — <code>SimOutput</code> wheel GT fields; <code>vdsim_plant._obs_from_output(sess.output())</code></p>
-<p><strong>Verify:</strong> <code>cmake --build build -j &amp;&amp; cd build &amp;&amp; ctest --output-on-failure &amp;&amp;
-python3 tests/scripts/test_vla_plant.py</code></p>
+<p><strong>Verify:</strong> <code>cmake --build build -j &amp;&amp; cd build &amp;&amp; ctest --output-on-failure &amp;&amp; python3 tests/scripts/test_vla_plant.py</code></p>
 <h2 id="0-2026-06-18-per-wheel-tire-advanced-done">0. 2026-06-18 per-wheel tire (advanced) — DONE<a class="headerlink" href="#0-2026-06-18-per-wheel-tire-advanced-done" title="Permanent link">&para;</a></h2>
 <p><strong>Shipped:</strong> FL/FR/RL/RR can each use different <code>TireParams</code> on L1/L2/L3/L5 force loops.
 Unified (one <code>TireParams</code>) and per-axle <code>(front, rear)</code> constructors remain backward
@@ -3334,8 +3333,7 @@ compatible). Catalog optional <code>tire_rear</code> slot → <code>tire_rear.ya
 - <strong>Tests:</strong> <code>VlaPlant.PolygonFrictionInsideAndOutside</code>, <code>PolygonFrictionBlendZone</code>;
   Python <code>test_roll_pitch_in_obs</code>, <code>test_polygon_friction_map_2d</code>
 - <strong>Docs:</strong> <code>docs/VDSIM_PLANT_TUTORIAL.md</code> §6b (2D polygon), §4 roll/pitch</p>
-<p><strong>Verify:</strong> <code>cmake --build build -j &amp;&amp; cd build &amp;&amp; ctest -R VlaPlant --output-on-failure &amp;&amp;
-python3 tests/scripts/test_vla_plant.py</code></p>
+<p><strong>Verify:</strong> <code>cmake --build build -j &amp;&amp; cd build &amp;&amp; ctest -R VlaPlant --output-on-failure &amp;&amp; python3 tests/scripts/test_vla_plant.py</code></p>
 <h2 id="0-2026-06-18-dynamics-ladder-bench-l0l5-done">0. 2026-06-18 Dynamics ladder bench L0–L5 — DONE<a class="headerlink" href="#0-2026-06-18-dynamics-ladder-bench-l0l5-done" title="Permanent link">&para;</a></h2>
 <p><strong>Shipped:</strong> <code>tools/bench_dynamics_levels.py</code> + <code>examples/bench_dynamics_levels.cpp</code>
 (<code>vdsim_bench_levels</code>) — 당시 차량 프리셋(0.7.0에서 제거), dt=5e-4, 500 step, SimSession.tick() ms/step.</p>

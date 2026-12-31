@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3039,8 +3039,7 @@ bank's sign, within [0.3, 2.0]×bank), plus <code>configs/scenes/banked_grade_de
 <p><strong>M5b (curved banked turn) done (2026-06-09):</strong> new <code>CurvedGround</code> provider — a
 banked circular turn in x-y (radius R about a centre, banked inward by <code>bank</code>;
 height rises with radial distance, normal tilts centripetally). <code>create_curved_ground</code>
-+ cosim <code>make_ground</code> branch (<code>stunt.ground == banked</code>) + <code>configs/scenes/
-banked_oval.yaml</code>. Test <code>Terrain.BankedTurnHoldsLine</code>: at the neutral speed
++ cosim <code>make_ground</code> branch (<code>stunt.ground == banked</code>) + <code>configs/scenes/ banked_oval.yaml</code>. Test <code>Terrain.BankedTurnHoldsLine</code>: at the neutral speed
 <code>v_n = √(g R tan β)</code> with Ackermann steer the body corners around the turn and holds
 the radius (no slide-off). <code>scene_materialize</code> + headless <code>vdsim_realtime</code> smoke pass.
 273/273 ctest.</p>

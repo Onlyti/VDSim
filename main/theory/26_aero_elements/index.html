@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3016,8 +3016,7 @@ F_{\text{down},i} = \text{ClA}_i\, |q|, \qquad
 F_{\text{drag},i} = \text{CdA}_i\, q .
 \]</div>
 <p>Downforce scales with <span class="arithmatex">\(v_x^2\)</span> and never turns into lift when reversing; drag
-opposes the direction of travel. <code>vdsim.compute_aero_loads(vp,
-vdsim.AeroState(vx))</code> returns the per-element forces, totals, the axle split
+opposes the direction of travel. <code>vdsim.compute_aero_loads(vp, vdsim.AeroState(vx))</code> returns the per-element forces, totals, the axle split
 and the body wrench, and is the function the acceptance checks use.</p>
 <p><strong>Axle split (rigid axles).</strong> With wheelbase <span class="arithmatex">\(L\)</span> the front share of element
 <span class="arithmatex">\(i\)</span>'s downforce is <span class="arithmatex">\((x_i + L)/L\)</span>. The drag pitch moment

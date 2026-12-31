@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2959,8 +2959,7 @@ floating-base &lt;-&gt; suspension-travel inertial coupling that B1 omitted.</p>
 </span></code></pre></div>
 <p>Suspension spring + damper + bump/rebound stop — acts only on the travel DOF
 (internal; the body reaction is produced by the M coupling). Using a wheel-rate
-spring on the vertical travel <code>z_i = w_i(theta_i).z</code> (body frame), with <code>J_z,i =
-w'_i.z</code>:</p>
+spring on the vertical travel <code>z_i = w_i(theta_i).z</code> (body frame), with <code>J_z,i = w'_i.z</code>:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>F_susp_i = F_preload_i + k_s,i (z_i - z_i0) + c_s,i zdot_i + F_stop_i
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>zdot_i   = J_z,i thetadot_i
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>Gamma_susp,i = - F_susp_i * J_z,i     (generalized force on theta_i)

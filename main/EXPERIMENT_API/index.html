@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3412,13 +3412,9 @@ peaks, are what make VDSim a control-research plant rather than a trajectory mod
 <ul>
 <li><strong>Step output</strong> — <code>sim.run_core_dt()</code> returns the <code>SimOutput</code> above; <code>sim.state()</code> is
   the dict view (<code>t, x, y, yaw, vx, vy, r, beta, ax, ay, Fz, slip_angle, slip_ratio</code>).</li>
-<li><strong>RL observations</strong> — <code>EnvConfig.obs_fields</code> takes the names <code>x, y, z, yaw, roll,
-  pitch, vx, vy, vz, speed, beta, yaw_rate, roll_rate, pitch_rate, ax, ay, sim_time,
-  steer_applied, throttle_applied, brake_applied, rack_travel, rack_velocity</code> and the
-  per-wheel <code>wheel_spin, slip_ratio, slip_angle, fz, susp_compression, susp_velocity,
-  wheel_mu, tire_fx, tire_fy</code>; see the <a href="../RL_GUIDE/">RL guide</a>.</li>
-<li><strong><code>.vdtrace</code> channels</strong> (schema 0.4) — <code>t, pose, v_body, yaw_rate, u_steer, u_fx,
-  wheel_F, wheel_mu, wheel_kappa, wheel_alpha</code>, plus <code>a_body</code> (Ld2 and up) and
+<li><strong>RL observations</strong> — <code>EnvConfig.obs_fields</code> takes the names <code>x, y, z, yaw, roll, pitch, vx, vy, vz, speed, beta, yaw_rate, roll_rate, pitch_rate, ax, ay, sim_time, steer_applied, throttle_applied, brake_applied, rack_travel, rack_velocity</code> and the
+  per-wheel <code>wheel_spin, slip_ratio, slip_angle, fz, susp_compression, susp_velocity, wheel_mu, tire_fx, tire_fy</code>; see the <a href="../RL_GUIDE/">RL guide</a>.</li>
+<li><strong><code>.vdtrace</code> channels</strong> (schema 0.4) — <code>t, pose, v_body, yaw_rate, u_steer, u_fx, wheel_F, wheel_mu, wheel_kappa, wheel_alpha</code>, plus <code>a_body</code> (Ld2 and up) and
   <code>pose_zrp, wheel_road_dz, wheel_road_normal, wheel_travel</code> (Ld3 and up).
   An L5 run with suspension hardpoints adds <code>wheel_camber</code>, <code>wheel_toe</code> and one
   <code>hp_&lt;wheel&gt;_&lt;key&gt;</code> channel per exported hardpoint, described by the manifest
@@ -3470,8 +3466,7 @@ peaks, are what make VDSim a control-research plant rather than a trajectory mod
 <h2 id="evidence-figures-are-optional">Evidence (figures are optional)<a class="headerlink" href="#evidence-figures-are-optional" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>sim.to_csv(path)</code> — always available, no deps.</li>
-<li><code>sim.metrics(names, line=None)</code> — <code>peak_ay, cte_rms, cte_max, vmax, dist,
-  lap_time, max_Fz, rms_slip</code> (CTE/lap need a reference <code>line</code>).</li>
+<li><code>sim.metrics(names, line=None)</code> — <code>peak_ay, cte_rms, cte_max, vmax, dist, lap_time, max_Fz, rms_slip</code> (CTE/lap need a reference <code>line</code>).</li>
 <li><code>sim.plot(path, signals=...)</code> / <code>vdsim_lab.plot_result(res, ...)</code> — basic PNG
   (time series + <code>"xy"</code> trajectory). Needs <code>matplotlib</code>; raises a clear error if
   missing, so CSV-only workflows are unaffected. Labels are English.</li>

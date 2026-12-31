@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3183,8 +3183,7 @@
   roll·pitch·yaw rate / ax,ay / wheel_spin[4] / steer_applied / wheel_radius /
   Fz[4] + CRC32.</li>
 <li><strong>CRC32</strong> = IEEE 802.3, Python <code>zlib.crc32</code> 호환 (헤더+payload 전체).</li>
-<li>seq 로 out-of-order/stale 폐기. <code>vdsim_realtime &lt;veh.yaml&gt; &lt;tire.yaml&gt;
-  [--level --cmd-port --state-ip --state-port --rate --vx0 --cmd-timeout]</code> 가
+<li>seq 로 out-of-order/stale 폐기. <code>vdsim_realtime &lt;veh.yaml&gt; &lt;tire.yaml&gt; [--level --cmd-port --state-ip --state-port --rate --vx0 --cmd-timeout]</code> 가
   SimSession+RealTimeRunner 를 띄워 이 프로토콜을 말한다.</li>
 </ul>
 <hr />
