@@ -14,6 +14,10 @@
 // The L4 fixture moved again with the 52b plan-B toe repair (hardpoint front corners
 // steer from the steering arm, toe = ISO wheel yaw): only the L4 hard-joint rows change,
 // the L3 fixture is bit-identical before and after.
+// Reference environment of the L4 fixture: the CI image (Ubuntu 22.04, glibc 2.35, gcc-11).
+// The plan-B steering-arm trigonometry amplifies last-bit libm differences, so a capture on
+// glibc 2.31 misses the unchanged 1e-9 N bar on CI. Capture, and run the canonical suite
+// locally, inside an ubuntu:22.04 container (docs/VALIDATION.md, 52b notes).
 // Re-capture with VDSIM_D0_CAPTURE_L3 / VDSIM_D0_CAPTURE_L4 and say why.
 
 #include "vdsim/interfaces.hpp"
