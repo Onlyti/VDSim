@@ -4,10 +4,11 @@ All notable changes to VDSim are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow
 [SemVer](https://semver.org/).
 
-## [0.9.0] (not released)
+## [Unreleased]
 
-Work order 51: aero ride-height / pitch slopes and the aero user module. Merged
-after the v0.8.3 tag.
+## [0.9.0] - YYYY-MM-DD
+
+Changes merged to main after the v0.8.3 tag.
 
 ### Added
 - Per-element ride slopes in `aero.elements`: `h_ref` [m], `dClA_dh` [m²/m] and
@@ -153,6 +154,9 @@ after the v0.8.3 tag.
   pose, whose bump steer at +30 mm had the opposite sign to the exact geometry; the exact
   square solve (entry above) and the sign repair land together, so no release carries
   only one of them.
+- Windows wheels now bundle the MSVC C++ runtime (wheel repair with delvewheel
+  1.10.0), so `import vdsim` no longer fails with `DLL load failed` on a PC without the
+  Visual C++ runtime installed.
 
 ### Rejected (`std::invalid_argument` / `ValueError`)
 - An element with one or two of the three slope keys; a non-finite slope key.
