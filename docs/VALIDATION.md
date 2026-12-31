@@ -87,7 +87,7 @@ tests:    751/751
 config:   cmake --preset validation && cmake --build --preset validation && ctest --preset validation
 presets:  CMakePresets.json@c98fe5e64c842faaeb06598af46476f3507c18a6
 toolchain: cmake 3.31.10
-commit:   f1307874073a3fb6dacaf0ed941b914182d0aa40
+commit:   33b9ad6d4982ea387a3e2231b12985d922f72b1f
 date:     2026-12-31
 excluded: gui_v3_e2e (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
 excluded: gui_v3_api_smoke (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
@@ -213,6 +213,11 @@ Bars fixed before the data (S1 commit 5b04b78, S1b cee24e3; numbers not changed 
 - `FiveLinkNativeKinematics.MatchesLookupAtGridPoints` compares against a table regenerated
   from the corrected rear geometry (`docs/tasks/T30_ld4_5link/run02/`, generator script
   kept there; tolerance 5e-3 and travel grid unchanged). The run01 table is kept as history.
+- The D0 flat-contact L4 fixture (`tests/fixtures/d0_flat_contact_l4_baseline.csv`) has the CI
+  image as its reference environment (Ubuntu 22.04, glibc 2.35, gcc-11); its tolerances (force
+  1e-9 N, state 1e-12) are unchanged. The steering-arm trigonometry of this repair amplifies the
+  libm last-bit difference between glibc 2.31 and 2.35 to about 5.5e-9 N, so on an Ubuntu 20.04
+  host this one test is expected to fail.
 - S3 definition note: the S3 definition wrote the registered count as 749; the actual
   registration is 751 and 749 ran (the two Sports35 tests were excluded until the fixture
   criteria were fixed). The gate numbers were not affected and were not edited.
@@ -301,3 +306,7 @@ cmake --build build -j && (cd build && ctest --output-on-failure)   # count in t
 python3 apps/validation/run_validation.py    # ISO 7401/4138/3888 -> REPORT.md
 python3 fmi_export/test_roundtrip.py          # FMU vs native
 ```
+
+Local canonical runs that have to match CI bit-for-bit (the D0 L4 fixture) are done inside an
+`ubuntu:22.04` container with gcc-11, CMake 3.31.10 and the CI Python pins, using the preset
+commands of the currency block.
