@@ -93,6 +93,43 @@ after the v0.8.3 tag.
   five-link corner model attached change (L4 hardpoint DAE and L5); every other
   path is bit-identical. The five-link hardpoints are exported again (11 points,
   `links.<name>.chassis/knuckle` and `wheel.center`).
+- Hardpoint front corners steer from their own steering arm (work order 52b, toe plan B).
+  On L3/L4 with a hard-joint front axle DAE, on L4 with an attached front kinematics
+  table and on the L5 hardpoint corner, the rack travel per road-wheel radian is derived
+  once per attach from the knuckle yaw against rack travel at zero wheel travel
+  (central difference, k = 1 / (d psi / d rack)); the right corner uses the mirrored rack.
+  A rack ahead of or behind the axle is handled by the same rule, so the earlier "do not
+  flip the rack sign behind the axle" rule is retired. On the example sports and
+  antidive fixtures |k| is about 0.28 m/rad, negative for a rack behind the axle
+  (k = -0.2836 m/rad; the old fixed value was +0.08).
+- `rack_per_rad` is ignored on those hardpoint front corners and logs one warning per
+  process when it is set to anything other than the default 0.08. It is still used on L2,
+  on every path without a hardpoint front corner, and as the fallback when no ratio can be
+  derived (next item). Structure, default and range check are unchanged.
+- User kinematics tables (L3/L4 `ISuspensionKinematics` front): the rack ratio and its
+  direction also come from the table (its d psi / d rack at zero travel), and the right
+  corner now gets the mirrored rack. A table whose |d psi / d rack| is below 1.0 rad/m or
+  not finite keeps the 0.8.x `rack_per_rad` behaviour and logs one warning per attach.
+- `wheel_toe` on a hardpoint front corner is the road-wheel ISO yaw (+ = nose left) of
+  the knuckle and now carries the whole road-wheel angle: the command steer added on top
+  of it is 0 there and `ackerman_percent` is ignored (the Ackermann split comes from the
+  geometry). Rear and non-hardpoint wheels keep their 0.8.x meaning. No new channel, no
+  struct change.
+- `steer_input: rack_travel` (work order 48b) on a hardpoint corner: a +y rack travel now
+  gives the yaw the steering arm gives. On the sports fixture FL at +22.5 mm reads about
+  -4.55 deg (0.8.x reported +4.55 deg). The key, its default (`roadwheel`) and its
+  rejections are unchanged.
+- The L4 fixed-trajectory baseline `tests/fixtures/d0_flat_contact_l4_baseline.csv` was
+  re-captured (L4 rows only; the L3 rows are byte-identical).
+- Unchanged bit for bit: L1, L2 and every path without a hardpoint corner.
+- Behaviour change for the user blueprints `race_gt` and `fsk_formula`: rear five-link toe
+  link chassis point z +6.5 mm (0.32 -> 0.3265 m), rear roll steer about +0.33 -> about
+  -0.04 deg/deg (+ = oversteer). Both blueprints use the rear five-link sports geometry
+  `configs/parts/susp_kinematics/kin/5link_rear_sports.yaml`, which is also the test
+  fixture; the change puts its rear roll steer in the range recorded in docs/VALIDATION.md.
+  Static toe and camber are unchanged and the front double wishbone file is not changed.
+  Paths that read this geometry (L3/L4/L5 hardpoint or kinematics rear corners) give
+  results different from 0.8.x; L1/L2 are unchanged.
 
 ### Fixed
 - Five-link driven pose (work order 52b): solved as a square 6x6 system (five link
@@ -105,6 +142,17 @@ after the v0.8.3 tag.
   corner initialised at a non-zero travel started at the opposite travel (L4
   hardpoint DAE and direct corner-model use). Both maps now use the +Y rotation.
   Resolves the 0.8.2 limitation.
+- Hardpoint L3/L4/L5 front road-wheel angle was about 1.28 times the command: the toe the
+  rack produced in the corner was added on top of the command steer. On the kinematics
+  table path the right wheel also missed the rack mirror (about 0.72 times). The applied
+  angle now equals the knuckle yaw (gap below 5e-4 rad or 1 % of the command at rest).
+- Bump and roll toe were applied with the opposite sign to the geometry on every
+  hardpoint corner (front double wishbone and rear five-link): the applied toe now has the
+  sign of the knuckle rotation (ratio about +1.00, was about -1.00).
+- The sign reversal above was partly hidden on 0.8.x by the rear five-link least-squares
+  pose, whose bump steer at +30 mm had the opposite sign to the exact geometry; the exact
+  square solve (entry above) and the sign repair land together, so no release carries
+  only one of them.
 
 ### Rejected (`std::invalid_argument` / `ValueError`)
 - An element with one or two of the three slope keys; a non-finite slope key.
@@ -138,6 +186,24 @@ after the v0.8.3 tag.
   drops the reflected spin inertia, not the rotor moment).
 - `make_init_state(vp, tp)` takes one tyre: with per-axle tyres pass the front tyre;
   the rear wheels then start at the front tyre's free-rolling radius.
+- The derived rack ratio is linear (probed at zero travel). On the sports fixture the
+  applied angle departs from the command by up to about 2.5 % at 0.3 rad and about 4.5 %
+  at 0.4 rad; the knuckle yaw and the tyre angle stay equal.
+- No rack stroke limit is modelled. With |k| about 0.28 m/rad a 0.3 rad road-wheel command
+  asks for about 85 mm of rack and `max_steer_angle_wheel` 0.5 rad for about 142 mm.
+- The rear roll steer acceptance range used for the sports fixture correction is from
+  secondary sources (see docs/VALIDATION.md, source grade 2).
+- The sports front double wishbone keeps its roll steer of about +0.48 deg/deg (toward
+  oversteer, outside the usual understeer range); the fixture correction moved only the rear.
+- The understeer gradient check used for the sports fixture correction (ISO 4138 constant
+  radius 40 m, four fixed speeds) has little discriminating power with the default tyre:
+  the slope over the points below the first front slide is +0.0004 deg/(m/s2) after the
+  correction (-0.105 before), so the positive four-speed slope comes almost only from the
+  highest speed and the uncorrected fixture also passes (K +0.59).
+- L5 default tyre (`generic_pacejka`, `lugre.enabled: true`): on the 40 m steady-state
+  circle the slip angle output stays near 0 (about 1e-5 deg) below about 3.7 m/s2 lateral
+  acceleration, then the front slides in one step (about 2.2 deg). The cause is not
+  confirmed (LuGre bristle stick, or LuGre parameters not as intended).
 
 ## [0.8.3] - 2026-11-15
 
