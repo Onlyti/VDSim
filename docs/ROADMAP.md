@@ -1,6 +1,6 @@
 # VDSim product roadmap
 
-**Last updated:** 2026-10-29 · **Tests:** [canonical validation status](VALIDATION.md)
+**Last updated:** 2026-12-01 · **Tests:** [canonical validation status](VALIDATION.md)
 
 Living roadmap from early PoC through v0.8. Tracks what shipped in **`main`** vs what
 is planned. Releases from v0.7.0 on are published to PyPI (`pip install vdsim`); the
@@ -12,7 +12,6 @@ Detail specs: `docs/design/*`; tire phases in [`design/TIRE_ROADMAP.md`](design/
     - [x] **Shipped** — in repo, default or opt-in, covered by ctest where applicable  
     - [ ] **Planned** — scoped in design docs; not yet implemented  
     - **Opt-in** — implemented but not default catalog (baseline frozen)
-    - **Thesis-only** — on `VDSim-Thesis`; not merged to `main` yet
 
 **Velocity (recent):** v0.6 L5 MBD → **v0.7.0 first PyPI release** (generic default
 vehicle) → **v0.8.0 aero elements** (per-element aero, `air_density`, L5 downforce) →
@@ -528,7 +527,7 @@ Single tag **v0.4.0** per [`V0.4_PLAN.md`](design/V0.4_PLAN.md). Does not block 
 | [`VALIDATION.md`](VALIDATION.md) | Evidence matrix |
 | [`HANDOFF.md`](HANDOFF.md) | Agent handoff / current sprint |
 | [`design/VLA_THESIS_PLANT.md`](design/VLA_THESIS_PLANT.md) | VLA closed-loop plant spec (thesis channel) |
-| [`VDSIM_PLANT_TUTORIAL.md`](VDSIM_PLANT_TUTORIAL.md) | VLA plant user guide (thesis branch) |
+| [`VDSIM_PLANT_TUTORIAL.md`](VDSIM_PLANT_TUTORIAL.md) | VLA plant user guide |
 
 ---
 
