@@ -68,6 +68,11 @@ target_link_libraries(vdsim_integration_tests PRIVATE
 
 gtest_discover_tests(vdsim_integration_tests)
 
+# Label `slow_debug` for the pull-request Debug jobs (list: cmake/slow_debug_labels.cmake).
+# Appended after gtest_discover_tests so it is included once the test names exist.
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+    ${CMAKE_SOURCE_DIR}/cmake/slow_debug_labels.cmake)
+
 # Work order 44 E4: C++ reference trajectories of the L5 model built directly,
 # compared bit for bit by tests/scripts/test_level_parse.py (ctest level_parse).
 add_executable(vdsim_l5_ref_dump l5_ref_dump.cpp)
