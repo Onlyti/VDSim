@@ -1,6 +1,6 @@
 # VDSim product roadmap
 
-**Last updated:** 2026-12-01 · **Tests:** [canonical validation status](VALIDATION.md)
+**Last updated:** 2027-01-01 · **Tests:** [canonical validation status](VALIDATION.md)
 
 Living roadmap from early PoC through v0.8. Tracks what shipped in **`main`** vs what
 is planned. Releases from v0.7.0 on are published to PyPI (`pip install vdsim`); the
@@ -76,9 +76,13 @@ for a date.
 
 | Version | Content |
 |---|---|
-| 0.9.0 | Aero stage 2 (ride-height and pitch slopes, user aero module); per-axle tyres and rotor gyro; user-module fault boundary; five-link exact driven pose; knuckle reaction route |
+| 0.9.0 | Five-link exact driven pose and hardpoint toe fix (L3–L5); aero stage 2 (ride-height and pitch slopes, user aero module); per-axle tyres and rotor gyro; user-module fault boundary; Windows wheels bundle the C++ runtime |
+| 0.9.1 | Plant API: initial state, external force/moment hook, μ map with stable keys, public force-input wrapper |
+| 0.9.2 | Plant API: standstill hold, actuator delay options, per-episode randomisation |
+| 0.10.0 | Python height map and 6-DOF body pose output; L5 link loads; knuckle reaction route |
+| 0.11.0 | Driver and cone-course API; rocker and U-shaped anti-roll bars |
 | later | K&C sweep arguments and outputs (roll centre, anti angles, bump steer, camber gain) |
-| 0.10.0 | Driver and cone-course API; rocker and U-shaped anti-roll bars |
+| Parallel track | Validation against an external reference simulator; vehicle-parameter identification from logged data |
 
 ---
 

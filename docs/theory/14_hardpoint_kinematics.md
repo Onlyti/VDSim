@@ -340,14 +340,15 @@ lookup 은 고정 hardpoint 의 사전 sweep. hardpoint 가 runtime 에 변하�
 ## 14.16 L5 `steer_input` and rack travel
 
 `VehicleParams.steer_input` selects how L5 hardpoint corners read the steer command.
-Empty and `roadwheel` keep the 0.8.1 path: wheel angle times `kRackPerRad`.
+Empty and `roadwheel`: rack travel = road-wheel angle times the rack ratio k (§14.17 `rack_per_rad`).
 `rack_travel` copies `SteeringOutput.rack_travel` as physical +y [m] into `steer_rack_dy`
-(front only). The S2 right-side invert stays. `kRackPerRad` and Ackerman are not used.
+(front only). The S2 right-side invert stays. The rack ratio k and Ackerman are not used.
 `d_wheel` is `{0,0,0,0}`; the progress angle is DAE product toe (`toe_dae_`).
 
 Product toe = `atan2(spin_x, spin_y)` with right-side `s=-1`
 (`multibody_hard_dae.cpp`). On this product, left-wheel product-toe + is ISO 8855 steer -.
-Rear-of-axle rack sign correction is the builder's job, not a VDSim code flip.
+A rack behind the axle needs no sign flip in the blueprint: from 0.9.0 the derived k is negative there
+(§14.17), and a rack ahead of the axle follows the same rule.
 Hardpoints missing, Dynamic steering, or a bad key raise `ValueError`.
 L2-L4 ignore the key (one process warning if it is set).
 
@@ -404,8 +405,19 @@ w는 부품 YAML `wheel.center`임.
 
 ### `rack_per_rad`
 
-`roadwheel` 모드의 랙 변위는 바퀴각 × `VehicleParams.rack_per_rad` [m/rad]임(기본 0.08, L4와 L5 공통).
-`rack_travel` 모드(§14.16)는 이 키를 쓰지 않음.
+랙 비율 k [m/rad]: 바퀴 ISO 요(+ = 좌회전) 1 rad당 랙 +y 변위, 경로별 출처는 아래 표(0.9.0).
+
+| 경로 | k 출처 |
+|---|---|
+| 하드포인트 앞 코너(L3·L4 hard-joint 앞 차축 DAE, L4 앞 kinematics 표, L5 하드포인트 코너) | 부착 시 1회 기하 유도, 바퀴 이동 0에서 너클 요 대 랙 변위 중앙차분, k = 1 / (dψ/d rack) |
+| 유도 불가(\|dψ/d rack\| < 1.0 rad/m 또는 비유한) | `VehicleParams.rack_per_rad` 폴백, 부착마다 경고 1회 |
+| L2, 하드포인트 앞 코너 없는 경로 | `VehicleParams.rack_per_rad`(기본 0.08) |
+
+- 차축 앞·뒤 랙: 같은 유도식 적용
+    - 차축 뒤 랙은 k 음수(sports·antidive 예제 픽스처 k = −0.2836 m/rad, 0.8.x 고정값 +0.08)
+- 오른쪽 코너: 거울 랙 입력
+- 하드포인트 앞 코너의 `rack_per_rad`: 무시, 기본값 0.08이 아니면 프로세스당 경고 1회
+- `rack_travel` 모드(§14.16): 랙 변위 직접 입력, k 미사용
 
 ### `.vdtrace` 채널과 manifest (schema 0.5)
 

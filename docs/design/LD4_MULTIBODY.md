@@ -50,6 +50,7 @@ kin YAML (per corner)
 - `Level::L4_Kinematic`, `create_fourteen_dof_kinematic()`
 - `core/src/multibody_kinematics.cpp` — `create_kinematic_solver()`, `attach_topology_*`
 - Steer rack: `0.08 m/rad` → `ISuspensionKinematics::compute(travel, rack_dy)`
+  (from 0.9.0 the front rack ratio is derived from the table geometry; see theory §14.17 `rack_per_rad`)
 - Scene: `configs/scenes/l4_sedan_kinematics.yaml`
 
 ### M2 — Topology graph
