@@ -157,6 +157,8 @@ Changes merged to main after the v0.8.3 tag.
 - Windows wheels now bundle the MSVC C++ runtime (wheel repair with delvewheel
   1.10.0), so `import vdsim` no longer fails with `DLL load failed` on a PC without the
   Visual C++ runtime installed.
+- Development builds now report the full version (e.g. 0.9.0.devN) in `vdsim.__version__`,
+  matching the wheel metadata.
 
 ### Rejected (`std::invalid_argument` / `ValueError`)
 - An element with one or two of the three slope keys; a non-finite slope key.
