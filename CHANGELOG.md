@@ -6,7 +6,7 @@ All notable changes to VDSim are documented here. Format follows
 
 ## [Unreleased]
 
-## [0.9.0] - YYYY-MM-DD
+## [0.9.0] - 2027-01-01
 
 Changes merged to main after the v0.8.3 tag.
 

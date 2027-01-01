@@ -95,6 +95,13 @@ excluded: closedloop_wallclock_timing (label timing, excluded by the validation 
 ```
 <!-- VALIDATION-CURRENCY END -->
 
+Pull-request CI runs its Debug jobs without the tests labelled `slow_debug`
+(over 5 min in gcc Debug, listed in `cmake/slow_debug_labels.cmake`);
+a full Debug run from an Ubuntu 22.04 container (glibc 2.35, gcc-11) is attached
+to each pull-request head instead. Pushes to main and the release verification
+run every test on GitHub. The record above is the canonical Release
+configuration and does not depend on that label.
+
 ## Validation layers
 
 1. **Analytic** — closed-form results the model must reproduce (linear bicycle

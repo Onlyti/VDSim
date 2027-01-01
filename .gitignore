@@ -95,8 +95,4 @@ configs/catalog/packages/gui_custom/
 
 # Per-agent / personal tooling config (not part of the open-core product)
 AGENTS.md
-.cursor/rules/00-personalize.mdc
-.cursor/rules/copyedit-en.mdc
-.cursor/rules/copyedit-ko.mdc
-.cursor/rules/over-eng-review.mdc
-.cursor/rules/temp-debt.mdc
+.cursor/

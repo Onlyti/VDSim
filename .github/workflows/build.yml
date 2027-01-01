@@ -86,11 +86,31 @@ jobs:
       # Label `known_failure` (stated gates the code does not meet yet, see
       # CHANGELOG known limitations) is excluded the same way.
       - name: Test (Debug budget)
-        if: matrix.build_type == 'Debug'
+        if: matrix.build_type == 'Debug' && github.event_name != 'pull_request'
         working-directory: build
         env:
           VDSIM_PERF_BUDGET_S: '10.0'
         run: ctest --output-on-failure -LE 'timing|known_failure'
+
+      # Pull requests only: the Debug jobs also skip label `slow_debug` (tests over
+      # 5 min in gcc Debug, cmake/slow_debug_labels.cmake) to shorten
+      # the merge wait. The skipped tests are printed, and their count must match
+      # the list. main pushes and release verification still run every test; each
+      # pull-request head also gets a full Debug run in an Ubuntu 22.04 container,
+      # recorded in the pull-request description.
+      - name: Test (Debug budget, pull request)
+        if: matrix.build_type == 'Debug' && github.event_name == 'pull_request'
+        working-directory: build
+        env:
+          VDSIM_PERF_BUDGET_S: '10.0'
+        run: |
+          expected=$(grep -cE '^  [A-Za-z0-9_]+\.[A-Za-z0-9_]+$' ../cmake/slow_debug_labels.cmake)
+          listed=$(ctest -N -L slow_debug)
+          n=$(echo "$listed" | sed -nE 's/^Total Tests: ([0-9]+)$/\1/p')
+          names=$(echo "$listed" | sed -nE 's/^ *Test +#[0-9]+: //p' | paste -sd, -)
+          echo "Excluded ${n} slow_debug tests (${names})"
+          test "$n" = "$expected"
+          ctest --output-on-failure -LE 'timing|known_failure|slow_debug'
 
       # Release states no budget: it runs on the defaults compiled into the
       # tests, which are the Release contract. Injecting a value here would
