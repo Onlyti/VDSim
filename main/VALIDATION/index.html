@@ -3247,7 +3247,7 @@ version and the new numbers have to land in the same commit.</p>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>config:   cmake --preset validation &amp;&amp; cmake --build --preset validation &amp;&amp; ctest --preset validation
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>presets:  CMakePresets.json@c98fe5e64c842faaeb06598af46476f3507c18a6
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>toolchain: cmake 3.31.10
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>commit:   34df95f097dee321874fb39ec10c66b9816256a4
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>commit:   a125726323664f0ba9a1b29b82cc3872d4918e75
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>date:     2027-01-01
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>excluded: gui_v3_e2e (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>excluded: gui_v3_api_smoke (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
@@ -3255,6 +3255,12 @@ version and the new numbers have to land in the same commit.</p>
 </span></code></pre></div>
 <!-- VALIDATION-CURRENCY END -->
 
+<p>Pull-request CI runs its Debug jobs without the tests labelled <code>slow_debug</code>
+(over 5 min in gcc Debug, listed in <code>cmake/slow_debug_labels.cmake</code>);
+a full Debug run from an Ubuntu 22.04 container (glibc 2.35, gcc-11) is attached
+to each pull-request head instead. Pushes to main and the release verification
+run every test on GitHub. The record above is the canonical Release
+configuration and does not depend on that label.</p>
 <h2 id="validation-layers">Validation layers<a class="headerlink" href="#validation-layers" title="Permanent link">&para;</a></h2>
 <ol>
 <li><strong>Analytic</strong> — closed-form results the model must reproduce (linear bicycle
