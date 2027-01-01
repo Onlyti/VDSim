@@ -3764,13 +3764,14 @@ MP strut 19.4°, TA semi-trailing 14°/anti-dive 5.5°, 5-link lengths
 </blockquote>
 <h2 id="1416-l5-steer_input-and-rack-travel">14.16 L5 <code>steer_input</code> and rack travel<a class="headerlink" href="#1416-l5-steer_input-and-rack-travel" title="Permanent link">&para;</a></h2>
 <p><code>VehicleParams.steer_input</code> selects how L5 hardpoint corners read the steer command.
-Empty and <code>roadwheel</code> keep the 0.8.1 path: wheel angle times <code>kRackPerRad</code>.
+Empty and <code>roadwheel</code>: rack travel = road-wheel angle times the rack ratio k (§14.17 <code>rack_per_rad</code>).
 <code>rack_travel</code> copies <code>SteeringOutput.rack_travel</code> as physical +y [m] into <code>steer_rack_dy</code>
-(front only). The S2 right-side invert stays. <code>kRackPerRad</code> and Ackerman are not used.
+(front only). The S2 right-side invert stays. The rack ratio k and Ackerman are not used.
 <code>d_wheel</code> is <code>{0,0,0,0}</code>; the progress angle is DAE product toe (<code>toe_dae_</code>).</p>
 <p>Product toe = <code>atan2(spin_x, spin_y)</code> with right-side <code>s=-1</code>
 (<code>multibody_hard_dae.cpp</code>). On this product, left-wheel product-toe + is ISO 8855 steer -.
-Rear-of-axle rack sign correction is the builder's job, not a VDSim code flip.
+A rack behind the axle needs no sign flip in the blueprint: from 0.9.0 the derived k is negative there
+(§14.17), and a rack ahead of the axle follows the same rule.
 Hardpoints missing, Dynamic steering, or a bad key raise <code>ValueError</code>.
 L2-L4 ignore the key (one process warning if it is set).</p>
 <p>정지 기하 수용 범위는 적재 차량의 첫 공통 유한 시간 준정적 구간임.
@@ -3878,8 +3879,38 @@ L1~L4(L4 하드포인트 경로 포함)와 corner model이 없는 바퀴는 0, <
 <p>5-link 코너는 0.9.0부터 좌표를 내보냄(§14.7 정방 풀이로 링크 길이가 보존됨).
 0.8.2·0.8.3은 최소제곱 근사 때문에 5-link 좌표를 내보내지 않았음(count 0, <code>excluded</code>에 사유).</p>
 <h3 id="rack_per_rad"><code>rack_per_rad</code><a class="headerlink" href="#rack_per_rad" title="Permanent link">&para;</a></h3>
-<p><code>roadwheel</code> 모드의 랙 변위는 바퀴각 × <code>VehicleParams.rack_per_rad</code> [m/rad]임(기본 0.08, L4와 L5 공통).
-<code>rack_travel</code> 모드(§14.16)는 이 키를 쓰지 않음.</p>
+<p>랙 비율 k [m/rad]: 바퀴 ISO 요(+ = 좌회전) 1 rad당 랙 +y 변위, 경로별 출처는 아래 표(0.9.0).</p>
+<table>
+<thead>
+<tr>
+<th>경로</th>
+<th>k 출처</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>하드포인트 앞 코너(L3·L4 hard-joint 앞 차축 DAE, L4 앞 kinematics 표, L5 하드포인트 코너)</td>
+<td>부착 시 1회 기하 유도, 바퀴 이동 0에서 너클 요 대 랙 변위 중앙차분, k = 1 / (dψ/d rack)</td>
+</tr>
+<tr>
+<td>유도 불가(|dψ/d rack| &lt; 1.0 rad/m 또는 비유한)</td>
+<td><code>VehicleParams.rack_per_rad</code> 폴백, 부착마다 경고 1회</td>
+</tr>
+<tr>
+<td>L2, 하드포인트 앞 코너 없는 경로</td>
+<td><code>VehicleParams.rack_per_rad</code>(기본 0.08)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>차축 앞·뒤 랙: 같은 유도식 적용<ul>
+<li>차축 뒤 랙은 k 음수(sports·antidive 예제 픽스처 k = −0.2836 m/rad, 0.8.x 고정값 +0.08)</li>
+</ul>
+</li>
+<li>오른쪽 코너: 거울 랙 입력</li>
+<li>하드포인트 앞 코너의 <code>rack_per_rad</code>: 무시, 기본값 0.08이 아니면 프로세스당 경고 1회</li>
+<li><code>rack_travel</code> 모드(§14.16): 랙 변위 직접 입력, k 미사용</li>
+</ul>
 <h3 id="vdtrace-manifest-schema-05"><code>.vdtrace</code> 채널과 manifest (schema 0.5)<a class="headerlink" href="#vdtrace-manifest-schema-05" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

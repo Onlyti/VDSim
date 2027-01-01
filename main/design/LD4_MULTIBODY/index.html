@@ -3073,7 +3073,8 @@ bushing compliance (off in L4 step)</strong>.</p>
 <ul>
 <li><code>Level::L4_Kinematic</code>, <code>create_fourteen_dof_kinematic()</code></li>
 <li><code>core/src/multibody_kinematics.cpp</code> — <code>create_kinematic_solver()</code>, <code>attach_topology_*</code></li>
-<li>Steer rack: <code>0.08 m/rad</code> → <code>ISuspensionKinematics::compute(travel, rack_dy)</code></li>
+<li>Steer rack: <code>0.08 m/rad</code> → <code>ISuspensionKinematics::compute(travel, rack_dy)</code>
+  (from 0.9.0 the front rack ratio is derived from the table geometry; see theory §14.17 <code>rack_per_rad</code>)</li>
 <li>Scene: <code>configs/scenes/l4_sedan_kinematics.yaml</code></li>
 </ul>
 <h3 id="m2-topology-graph">M2 — Topology graph<a class="headerlink" href="#m2-topology-graph" title="Permanent link">&para;</a></h3>
