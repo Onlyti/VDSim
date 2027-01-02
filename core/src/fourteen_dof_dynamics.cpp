@@ -159,7 +159,11 @@ public:
             state_.susp_velocity[i]    = 0.0;
         }
         z_s_ = 0.0; z_s_dot_ = 0.0;
-        inner_->reset(state_);
+        // Keep the planar inner model invariant to reported vertical velocity
+        // across restore() (snapshot carries state_.velocity.z() == z_s_dot_).
+        State inner_s = state_;
+        inner_s.velocity.z() = 0.0;
+        inner_->reset(inner_s);
         phi_ = 0.0; phi_dot_ = 0.0;
         th_  = 0.0; th_dot_  = 0.0;
         z_u_     = {{0.0, 0.0, 0.0, 0.0}};
@@ -266,13 +270,16 @@ public:
                     c4 ? DriverCmd{c4->steer_angle_wheel, c4->throttle, c4->brake, c4->gear,
                                    c4->handbrake, c4->steer_mode, c4->steer_actuator}
                        : DriverCmd{steer_rad, 0.0, 0.0, 1, false, SteerMode::Angle, 0.0};
-                const SubsystemContext actx{state_, aero_cmd, dt};
+                // Dynamics invariance (0.9.1 B3-1): aero_module_ receives vz=0 as before.
+                State aero_state = state_;
+                aero_state.velocity.z() = 0.0;
+                const SubsystemContext actx{aero_state, aero_cmd, dt};
                 AeroState as;
                 as.dz = z_s_;
                 as.pitch = th_;
                 as.roll = phi_;
                 aero = aero_loads_from_forces(
-                    vp_, aero_module_->compute(actx, make_aero_input(vp_, state_.velocity, as)),
+                    vp_, aero_module_->compute(actx, make_aero_input(vp_, aero_state.velocity, as)),
                     false);
             } else if (aero_el) {
                 AeroState as;
@@ -793,6 +800,9 @@ private:
         // body angular velocity so the gyro/IMU sees them (z = yaw rate from inner).
         state_.angular_velocity.x() = phi_dot_;
         state_.angular_velocity.y() = th_dot_;
+        // Body vertical velocity lives in the L3 vertical model (up = +); publish it
+        // into state_.velocity.z() without feeding it back into the dynamics.
+        state_.velocity.z() = z_s_dot_;
         for (int i = 0; i < NUM_WHEELS; ++i) {
             const double z_corner = z_s_ + ry_[i] * phi_ - rx_[i] * th_;
             const double v_corner = z_s_dot_ + ry_[i] * phi_dot_ - rx_[i] * th_dot_;
