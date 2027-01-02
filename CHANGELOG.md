@@ -13,6 +13,14 @@ All notable changes to VDSim are documented here. Format follows
   The L5 IMU acceleration `sensors.ax`/`sensors.ay` follows the same inertial
   definition; `az` still includes gravity.
 
+### Fixed
+- Wheel friction coefficient readout (`wheel_mu()`, `state_mu_*`) now reports the
+  contact μ at reset and across L1/L3/L4/L5 instead of 0; the L3/L4 D0
+  flat-contact fixtures were updated for the four `state_mu_*` columns (`step>0`,
+  48 values `0→1`) and L3 was aligned to the Ubuntu 22.04 CI container baseline
+  (0-bit diff across all 406 non-`state_mu_*` cells in the same container
+  pre/post A4).
+
 ### Compatibility
 - Source-compatible C++ header additions (`actuator.hpp`, `sim_session.hpp`);
   zero impact on user modules.
