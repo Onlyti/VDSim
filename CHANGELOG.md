@@ -10,6 +10,8 @@ All notable changes to VDSim are documented here. Format follows
 - L5 `ax`/`ay` now report inertial acceleration in body axes (gravity excluded),
   consistent with L2/L3; previously specific force including g·sin(pitch/roll). L5
   acceleration-command loops now track true acceleration.
+  The L5 IMU acceleration `sensors.ax`/`sensors.ay` follows the same inertial
+  definition; `az` still includes gravity.
 
 ## [0.9.0] - 2027-01-01
 
