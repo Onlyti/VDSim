@@ -158,6 +158,7 @@ public:
     void reset(const State& s) noexcept override {
         state_   = s;
         ax_prev_ = 0.0;
+        ax_ext_prev_ = 0.0;
         direct_l1_ = false;
         if (has_powertrain_) engine_gb_.reset();
         pt_T_front_ = pt_T_rear_ = 0.0;
@@ -298,7 +299,9 @@ private:
 
         // Quasi-static longitudinal weight transfer (1-step lag on ax to
         // avoid self-reference).  ax > 0 (accel) -> rear loaded.
-        const double dFz_long = m * ax_prev_ * h_cg / L;
+        // External CG force has zero arm about the CG and does not enter weight transfer.
+        const double ax_wt = (ax_ext_prev_ != 0.0) ? (ax_prev_ - ax_ext_prev_) : ax_prev_;
+        const double dFz_long = m * ax_wt * h_cg / L;
         double Fz_f = m * kGravity * cos_slope * b / L + Fz_aero_f - dFz_long;
         double Fz_r = m * kGravity * cos_slope * a / L + Fz_aero_r + dFz_long;
         // Clamp to non-negative (extreme braking can lift rear).
@@ -626,6 +629,7 @@ private:
             const Deriv k = derivatives(s0, cmd, contacts);
             state_   = apply(s0, k, h);
             ax_prev_ = k.ax_body;
+            ax_ext_prev_ = ext_load_active_ ? ext_load_.force.x() / vp_.mass : 0.0;
             if (lugre_on) advance_bristle_(h);
             return;
         }
@@ -651,6 +655,7 @@ private:
 
         state_   = apply(s0, k, h);
         ax_prev_ = k.ax_body;
+        ax_ext_prev_ = ext_load_active_ ? ext_load_.force.x() / vp_.mass : 0.0;
         // Carcass relaxation + relaxation-length lag, once per substep (tire-owned).
         advance_relaxation_(h);
     }
@@ -690,6 +695,7 @@ private:
     std::array<ITireModel::ContactInput, NUM_WHEELS> ci_ {};
     ExternalBodyLoad ext_load_ {};
     bool ext_load_active_ {false};
+    double ax_ext_prev_ {0.0};
 };
 
 }  // namespace

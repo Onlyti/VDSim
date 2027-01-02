@@ -167,6 +167,8 @@ public:
         state_   = s;
         ax_prev_ = 0.0;
         ay_prev_ = 0.0;
+        ax_ext_prev_ = 0.0;
+        ay_ext_prev_ = 0.0;
         Re_w_.fill(vp_.wheel_radius_nominal > 1e-6 ? vp_.wheel_radius_nominal : 0.32);
         contact_dy_.fill(0.0);
         mx_w_.fill(0.0);
@@ -461,8 +463,12 @@ private:
         // accel minus the tangential gravity the tires already react. On a banked
         // straight ay_kin->0 but ay_felt = -gy_b != 0, so the bank/slope produces
         // quasi-static load transfer (and the reported roll/pitch). Flat: ==0.
-        const double ax_felt = ax_prev_ - gx_gravity;
-        const double ay_felt = ay_prev_ - gy_gravity;
+        // External CG force acts at the CG (zero height arm) and does not generate
+        // tire-level load transfer (non-CG points enter through point x F -> Mx/My).
+        const double ax_wt = (ax_ext_prev_ != 0.0) ? (ax_prev_ - ax_ext_prev_) : ax_prev_;
+        const double ay_wt = (ay_ext_prev_ != 0.0) ? (ay_prev_ - ay_ext_prev_) : ay_prev_;
+        const double ax_felt = ax_wt - gx_gravity;
+        const double ay_felt = ay_wt - gy_gravity;
         ax_felt_ = ax_felt; ay_felt_ = ay_felt;
 
         // ---- Per-tire Fz with 1-step lag weight transfer + aero downforce ----
@@ -1086,6 +1092,8 @@ private:
             state_   = apply(s0, k, h);
             ax_prev_ = k.ax_body;
             ay_prev_ = k.ay_body;
+            ax_ext_prev_ = ext_load_active_ ? ext_load_.force.x() / vp_.mass : 0.0;
+            ay_ext_prev_ = ext_load_active_ ? ext_load_.force.y() / vp_.mass : 0.0;
             if (lugre_on) advance_bristle_(h);
             return;
         }
@@ -1115,6 +1123,8 @@ private:
         state_   = apply(s0, k, h);
         ax_prev_ = k.ax_body;
         ay_prev_ = k.ay_body;
+        ax_ext_prev_ = ext_load_active_ ? ext_load_.force.x() / vp_.mass : 0.0;
+        ay_ext_prev_ = ext_load_active_ ? ext_load_.force.y() / vp_.mass : 0.0;
         // Carcass relaxation + relaxation-length lag, once per substep against the final
         // stage's geometric slip. The tire owns the update; the cadence (per-substep at h,
         // not per-stage) is preserved here. See advance_relaxation_.
@@ -1185,6 +1195,8 @@ private:
     bool use_ext_fz_ {false};
     ExternalBodyLoad ext_load_ {};
     bool ext_load_active_ {false};
+    double ax_ext_prev_ {0.0};
+    double ay_ext_prev_ {0.0};
 };
 
 }  // namespace

@@ -597,6 +597,7 @@ public:
         ext_load_ = load;
         ext_load_active_ = (load.force.z() != 0.0 || load.moment.x() != 0.0 ||
                             load.moment.y() != 0.0);
+        ext_planar_active_ = (load.force.x() != 0.0 || load.force.y() != 0.0);
         return true;
     }
 
@@ -722,8 +723,15 @@ private:
     void integrate_vertical(double dt) noexcept {
         const int N = solver_substeps(sp_, dt);
         const double h = dt / static_cast<double>(N);
-        const double ax = inner_->ax_body_est();
-        const double ay = inner_->ay_body_est();
+        // External CG force has zero arm about the CG and does not generate the
+        // ground-reaction inertial roll/pitch couples (m_s * ay * h, -m_s * ax * h);
+        // non-CG application heights enter directly via ext_load_.moment (point x F).
+        const double ax = ext_planar_active_
+            ? (inner_->ax_body_est() - ext_load_.force.x() / vp_.mass)
+            : inner_->ax_body_est();
+        const double ay = ext_planar_active_
+            ? (inner_->ay_body_est() - ext_load_.force.y() / vp_.mass)
+            : inner_->ay_body_est();
 
         auto shift_zu = [](const std::array<double, NUM_WHEELS>& zu,
                             const std::array<double, NUM_WHEELS>& d,
@@ -830,6 +838,7 @@ private:
     std::array<Vec3, NUM_WHEELS> contact_full_force_world_ {};
     ExternalBodyLoad ext_load_ {};
     bool ext_load_active_ {false};
+    bool ext_planar_active_ {false};
 
     // Optional hardpoint kinematics (Ld4 Stage D).  When attached, replaces
     // the lumped vp_.camber_per_roll · phi heuristic for the corresponding axle.
