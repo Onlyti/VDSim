@@ -1170,11 +1170,12 @@ private:
         // handling still matches the planar L2/L3 models. Penalty path: m_body == mass.
         const Vec3 a_world = F_total_world / m_body;
         const Vec3 a_body = R.transpose() * a_world - omega.cross(v_body);
-        // Reported ax/ay are the body-frame specific force (gravity removed), matching
-        // the planar L2/L3 convention (Fy/m) — the accelerometer/load-transfer signal,
-        // not the body-velocity derivative (which is ~0 in a steady turn).
-        const Vec3 accel_sf_body =
-            R.transpose() * (a_world + Vec3(0.0, 0.0, kGravity));
+        // Reported ax/ay are the inertial acceleration in body axes, gravity excluded:
+        // R^T a_world = d_v_body + omega x v_body. On flat ground this is the planar
+        // L2/L3 Fx/m, Fy/m; it is not the body-velocity derivative alone (~0 in a
+        // steady turn) and not the accelerometer specific force (which adds g R^T z,
+        // i.e. -g sin(pitch) on ax and g sin(roll) cos(pitch) on ay).
+        const Vec3 accel_in_body = R.transpose() * a_world;
         // Gyroscopic coupling of the spinning wheels (theory 20.3, work order 50). Each
         // wheel carries spin angular momentum H_i = I_wheel*omega_spin along its spin axis;
         // a body rotating at omega must supply omega x H, so the wheels exert the reaction
@@ -1226,8 +1227,8 @@ private:
         d_out.dp_world = R * v_body;
         d_out.d_v_body = a_body;
         d_out.d_omega  = alpha_body;
-        d_out.ax_body  = accel_sf_body.x();
-        d_out.ay_body  = accel_sf_body.y();
+        d_out.ax_body  = accel_in_body.x();
+        d_out.ay_body  = accel_in_body.y();
         d_out.d_u_pos = d_upos;
         d_out.d_u_vel = d_uvel;
 

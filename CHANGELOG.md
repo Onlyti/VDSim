@@ -6,6 +6,11 @@ All notable changes to VDSim are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+- L5 `ax`/`ay` now report inertial acceleration in body axes (gravity excluded),
+  consistent with L2/L3; previously specific force including g·sin(pitch/roll). L5
+  acceleration-command loops now track true acceleration.
+
 ## [0.9.0] - 2027-01-01
 
 Changes merged to main after the v0.8.3 tag.

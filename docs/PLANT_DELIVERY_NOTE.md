@@ -84,7 +84,7 @@ obs → MPC state 매핑 (동일 convention이라 그대로 사용):
 |---|---|---|
 | `X, Y, psi` | world pose | x, y, ψ |
 | `vx, vy, r` | body vel + yaw rate | v_x, v_y, r |
-| `ax, ay, beta` | 가속도(specific force), sideslip | (추정/로깅용) |
+| `ax, ay, beta` | 차체 축 가속도(중력 제외, 가속도계 값 아님), sideslip | (추정/로깅용) |
 | `wheel[i].{Fx,Fy,Fz,alpha,kappa,mu}` | per-wheel GT (contact frame) | friction-circle 분석용 |
 
 friction-circle 판정은 분석자 몫: `‖[Fx,Fy]‖ / (mu·Fz)` per wheel. plant는 usage metric을 내보내지 않음(thesis-side 전용).
