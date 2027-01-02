@@ -1638,8 +1638,16 @@ PYBIND11_MODULE(vdsim, m) {
                 return s;
             }));
 
+    py::class_<vdsim::ResetOptions>(m, "ResetOptions")
+        .def(py::init<>())
+        .def_readwrite("has_steer0", &vdsim::ResetOptions::has_steer0)
+        .def_readwrite("steer0",     &vdsim::ResetOptions::steer0);
+
     py::class_<vdsim::SimSession>(m, "SimSession")
-        .def("reset",          &vdsim::SimSession::reset)
+        .def("reset",          py::overload_cast<const vdsim::State&>(&vdsim::SimSession::reset))
+        .def("reset",          py::overload_cast<const vdsim::State&, const vdsim::ResetOptions&>(
+                                     &vdsim::SimSession::reset),
+             py::arg("state"), py::arg("options"))
         // set_input / output only touch the session mutex, so they drop the
         // GIL: a Python controller thread waiting on a RealTimeRunner tick
         // does not block other Python threads.

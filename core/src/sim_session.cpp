@@ -440,6 +440,22 @@ void SimSession::reset(const State& s0) {
     last_input_tp_ = std::chrono::steady_clock::now();
 }
 
+/**
+ * @brief reset(s0) plus the 0.9.1 reset options.
+ * @param s0 the reset state
+ * @param opt has_steer0 preloads the steering actuator at steer0 [rad]
+ * @throws std::invalid_argument when steer0 is not finite (nothing is reset)
+ */
+void SimSession::reset(const State& s0, const ResetOptions& opt) {
+    if (opt.has_steer0 && !std::isfinite(opt.steer0))
+        throw std::invalid_argument("ResetOptions.steer0 must be finite");
+    reset(s0);
+    if (opt.has_steer0) {
+        std::lock_guard<std::mutex> lk(mtx_);
+        actuator_.reset(opt.steer0);
+    }
+}
+
 // ---- Work order 51: L5 static aero reference --------------------------------
 
 /**

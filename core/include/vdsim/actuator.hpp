@@ -99,6 +99,15 @@ class ActuatorModel {
 public:
     void  initialize(const ActuatorParams& p, double nominal_dt);
     void  reset();
+    /**
+     * @brief reset() with the steering channel already at @p steer0 (0.9.1).
+     *
+     * The steering delay line, backlash, lag, rate-limit and servo memory are
+     * preloaded so a constant command steer0 comes out unchanged from the first
+     * apply(). A user stage is only reset(). reset() is this with no preload.
+     * @param steer0 road-wheel steer the channel starts at [rad]
+     */
+    void  reset(double steer0);
     // desired: commanded CmdL4; speed_mps: vehicle speed (for brake mu(T));
     // returns the realized CmdL4 to feed the plant.
     CmdL4 apply(const CmdL4& desired, double speed_mps, double dt);
