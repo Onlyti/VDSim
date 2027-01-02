@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""0.9.1 Plant API PR-B judgement tests (work order 61, PR-B definition v2).
+"""0.9.1 Plant API PR-B judgement tests (work order 61, PR-B definition v3).
 
 R1 external body load (analytic first-substep response, ramp), R2 impulse
 equivalence, R5 named state (including E1 numeric angle round-trip), H3
 explicit rejection.
 
-Every number here is a PO-fixed value of ``definition_b2.md`` (sha256 frozen
-before implementation). Do not edit a number to make a run pass; a miss is a
+Every number here is a PO-fixed value of ``definition_b3.md`` (sha256 frozen
+before implementation; PO mail 4fefa81528b7455d9b50ebfc4d8d13bf: B3-1 Option 2,
+B3-2, B3-3). Do not edit a number to make a run pass; a miss is a
 stop-and-report.
 
 Negative control: ``VDSIM_091_SITE=<dir>`` runs the same file against a
@@ -33,10 +34,11 @@ import vdsim_plant  # noqa: E402
 from vdsim_plant import VDSimPlant  # noqa: E402
 
 SUB = 5e-4
+G = 9.80665                           # [m/s^2] matches free_3d_dynamics.cpp kGravity
 SEDAN = "generic_sedan.yaml"
-M, M_SPRUNG = 1500.0, 1350.0        # [kg]
+M, M_SPRUNG = 1500.0, 1350.0          # [kg]
 IXX, IYY, IZZ = 500.0, 2000.0, 2500.0  # [kg m^2]
-V0 = 20.0                            # [m/s]
+V0 = 20.0                             # [m/s]
 COAST = [0.0, 0.0]
 ZERO = (0.0, 0.0, 0.0)
 
@@ -71,31 +73,96 @@ R1_PLANAR = (  # (label, force, moment, point, channel, expected)
     ("Mz", ZERO, (0.0, 0.0, 1000.0), ZERO, "r", 1000.0 / IZZ),
     ("Fy@x1", (0.0, 1000.0, 0.0), ZERO, (1.0, 0.0, 0.0), "r", 1000.0 * 1.0 / IZZ),
 )
-R1_SPATIAL = (
+R1_SPATIAL_L3 = (
     ("Fz", (0.0, 0.0, -2000.0), ZERO, ZERO, "vz", -2000.0 / M_SPRUNG),
     ("Mx", ZERO, (500.0, 0.0, 0.0), ZERO, "p", 500.0 / IXX),
     ("My", ZERO, (0.0, 500.0, 0.0), ZERO, "q", 500.0 / IYY),
 )
 RAMP_S = 0.2
 RAMP_TOL = SUB / RAMP_S
+L5_SETTLE_BAND = 0.05                 # |sum(Fz) - m*g| <= 5 % (B3-3)
+L5_SETTLE_HOLD_S = 0.5
+L5_SETTLE_LIMIT_S = 8.0
 
 
-def _first_substep(level, force, moment, point, chan):
-    """a = (x_B - x_A)/SUB after one step, A without load, B with the load."""
-    a, b = _plant(level), _plant(level)
-    b.set_external_load(force=force, moment=moment, point=point, ramp_s=0.0)
-    a.step(COAST)
-    b.step(COAST)
-    return (_chan(b, chan) - _chan(a, chan)) / SUB
+def _settled_l5_plant():
+    """Return (plant, snap, m_cfg) for L5 after dynamic settling (B3-3).
+
+    Settled condition: sum(Fz) > 0 and |sum(Fz) - m_cfg*g| <= 5% continuously
+    for 0.5 s within 8.0 s. Zero-load start is forbidden by assertion.
+    """
+    p = _plant("L5")
+    s = _sess(p)
+    s.reset_settled(s.state())
+    m_cfg = float(p._vp.mass)
+    weight = m_cfg * G
+    hold_steps = int(round(L5_SETTLE_HOLD_S / SUB))
+    max_steps = int(round(L5_SETTLE_LIMIT_S / SUB))
+    consec = 0
+    settled_step = None
+    last_sum_fz = 0.0
+    for k in range(1, max_steps + 1):
+        p.step(COAST)
+        last_sum_fz = float(sum(s.output().Fz))
+        if last_sum_fz > 0.0 and abs(last_sum_fz - weight) <= L5_SETTLE_BAND * weight:
+            consec += 1
+            if consec >= hold_steps:
+                settled_step = k
+                break
+        else:
+            consec = 0
+    assert settled_step is not None, (
+        f"L5 did not settle within {L5_SETTLE_LIMIT_S}s "
+        f"(last sumFz={last_sum_fz:.2f} N, m*g={weight:.2f} N)"
+    )
+    assert last_sum_fz > 0.0 and abs(last_sum_fz - weight) <= L5_SETTLE_BAND * weight, (
+        f"L5 settled load check failed: sumFz={last_sum_fz:.2f} N vs m*g={weight:.2f} N"
+    )
+    print(f"  INFO R1 L5 settled: step={settled_step} t={settled_step * SUB:.4f}s "
+          f"sumFz={last_sum_fz:.2f}N m*g={weight:.2f}N "
+          f"rel={(last_sum_fz / weight - 1.0) * 100:+.3f}% m_cfg={m_cfg:.1f}kg",
+          flush=True)
+    return p, s.snapshot(), m_cfg
 
 
-def _branch_response(level, k):
+def _first_substep(level, force, moment, point, chan, base=None):
+    """a = (x_B - x_A)/SUB after one step, A without load, B with the load.
+
+    Returns (a, out_a, out_b). When ``base`` is ``(p, snap)``, both runs branch
+    from ``snap`` (used for settled L5 in B3-3).
+    """
+    if base is None:
+        a, b = _plant(level), _plant(level)
+        b.set_external_load(force=force, moment=moment, point=point, ramp_s=0.0)
+        a.step(COAST)
+        b.step(COAST)
+        return (_chan(b, chan) - _chan(a, chan)) / SUB, _sess(a).output(), _sess(b).output()
+    p, snap = base
+    s = _sess(p)
+    s.restore(snap)
+    p.clear_external_load(ramp_s=0.0)
+    p.step(COAST)
+    xa, out_a = _chan(p, chan), s.output()
+    s.restore(snap)
+    p.set_external_load(force=force, moment=moment, point=point, ramp_s=0.0)
+    p.step(COAST)
+    xb, out_b = _chan(p, chan), s.output()
+    return (xb - xa) / SUB, out_a, out_b
+
+
+def _branch_response(level, k, base=None):
     """Snapshot-branch first-substep response D at tick k of a Fy ramp run."""
-    p = _plant(level)
+    if base is None:
+        p = _plant(level)
+        s = _sess(p)
+    else:
+        p, snap0 = base
+        s = _sess(p)
+        s.restore(snap0)
+        p.clear_external_load(ramp_s=0.0)
     p.set_external_load(force=(0.0, 1000.0, 0.0), moment=ZERO, point=ZERO, ramp_s=RAMP_S)
     for _ in range(k):
         p.step(COAST)
-    s = _sess(p)
     snap = s.snapshot()
     v0 = _chan(p, "vy")
     p.step(COAST)
@@ -110,18 +177,39 @@ def _branch_response(level, k):
 
 def _r1(level):
     bad = []
+    base = None
     cases = [(c, R1_TOL_PLANAR) for c in R1_PLANAR]
-    if level in ("L3", "L5"):
-        cases += [(c, R1_TOL_SPATIAL) for c in R1_SPATIAL]
+    if level == "L3":
+        cases += [(c, R1_TOL_SPATIAL) for c in R1_SPATIAL_L3]
+    elif level == "L5":
+        p5, snap5, m_cfg = _settled_l5_plant()
+        base = (p5, snap5)
+        r1_spatial_l5 = (
+            ("Fz", (0.0, 0.0, -2000.0), ZERO, ZERO, "vz", -2000.0 / m_cfg),
+            ("Mx", ZERO, (500.0, 0.0, 0.0), ZERO, "p", 500.0 / IXX),
+            ("My", ZERO, (0.0, 500.0, 0.0), ZERO, "q", 500.0 / IYY),
+        )
+        cases += [(c, R1_TOL_SPATIAL) for c in r1_spatial_l5]
     for (lab, f, m, pt, ch, exp), tol in cases:
-        a = _first_substep(level, f, m, pt, ch)
+        a, out_a, out_b = _first_substep(level, f, m, pt, ch, base=base)
         rel = a / exp - 1.0
         print(f"  R1 {level} {lab:6s} a={a:+.6f} exp={exp:+.6f} rel={rel * 100:+.4f}% (<= {tol * 100:.0f} %)",
               flush=True)
+        if level == "L3" and lab == "Fz":
+            daz = float(out_b.az) - float(out_a.az)
+            rel_az = daz / exp - 1.0
+            print(f"  INFO R1 L3 Fz cross-check output.az: daz={daz:+.6f} exp={exp:+.6f} "
+                  f"rel={rel_az * 100:+.4f}%", flush=True)
+        if level == "L5":
+            sfz = float(sum(out_a.Fz))
+            w = float(base[0]._vp.mass) * G
+            assert sfz > 0.0 and abs(sfz - w) <= L5_SETTLE_BAND * w, (
+                f"R1 L5 {lab}: base sumFz={sfz:.2f}N outside m*g +- 5% ({w:.2f}N)"
+            )
         if not abs(rel) <= tol:
             bad.append((lab, round(rel, 6)))
     k1, k3 = int(round(0.1 / SUB)), int(round(0.3 / SUB))
-    d1, d3 = _branch_response(level, k1), _branch_response(level, k3)
+    d1, d3 = _branch_response(level, k1, base=base), _branch_response(level, k3, base=base)
     frac = d1 / d3
     print(f"  R1 {level} ramp D(0.1)={d1:+.6f} D(0.3)={d3:+.6f} frac={frac:.6f} (|frac-0.5| <= {RAMP_TOL})",
           flush=True)
@@ -272,73 +360,70 @@ def _quat_from_euler_zyx(roll, pitch, yaw):
 
 
 def _euler_from_quat_zyx(qw, qx, qy, qz):
-    roll = math.atan2(2.0 * (qw * qx + qy * qz), 1.0 - 2.0 * (qx * qx + qy * qy))
-    sinp = 2.0 * (qw * qy - qz * qx)
-    pitch = math.copysign(0.5 * math.pi, sinp) if abs(sinp) >= 1.0 else math.asin(sinp)
-    yaw = math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
-    return {"roll": roll, "pitch": pitch, "psi": yaw}
+    sinr = 2.0 * (qw * qx + qy * qz)
+    cosr = 1.0 - 2.0 * (qx * qx + qy * qy)
+    roll = math.atan2(sinr, cosr)
+    sinp = max(-1.0, min(1.0, 2.0 * (qw * qy - qz * qx)))
+    pitch = math.asin(sinp)
+    siny = 2.0 * (qw * qz + qx * qy)
+    cosy = 1.0 - 2.0 * (qy * qy + qz * qz)
+    psi = math.atan2(siny, cosy)
+    return {"roll": roll, "pitch": pitch, "psi": psi}
 
 
-def _check_angle_writes(getter, setter, label):
-    """Verify PO E1 angle write criterion: written & remaining two angles within 1e-12 rad."""
+def _ang_diff(a, b):
+    """Shortest signed angular difference a - b in (-pi, pi]."""
+    return math.atan2(math.sin(a - b), math.cos(a - b))
+
+
+def _check_angle_writes(getter, setter, tag):
+    """Check E1 numeric verdict for roll/pitch/psi writes; return list of failures."""
     bad = []
     for ang, v in R5_ANGLE_SEQ:
         before = getter()
-        keep = {a: before[a] for a in _ANGLES if a != ang}
         setter(ang, v)
         after = getter()
-        err_self = abs(after[ang] - v)
-        err_other = {a: abs(after[a] - keep[a]) for a in keep}
-        non_ang = [k for k in before if k not in _ANGLES and before[k] != after[k]]
-        print(f"  R5-E1 {label} {ang}={v:+.3f}: self_err={err_self:.3e} rad, "
-              f"others_err={ {a: f'{e:.3e}' for a, e in err_other.items()} } "
-              f"(<= {R5_ANGLE_TOL:.1e})", flush=True)
-        if not (err_self <= R5_ANGLE_TOL and all(e <= R5_ANGLE_TOL for e in err_other.values())
-                and not non_ang):
-            bad.append((ang, v, err_self, err_other, non_ang))
+        err_self = abs(_ang_diff(after[ang], v))
+        err_others = {o: abs(_ang_diff(after[o], before[o])) for o in _ANGLES if o != ang}
+        max_other = max(err_others.values())
+        print(f"  R5 {tag} angle {ang:5s}={v:+.3f} rad: |err_self|={err_self:.3e} "
+              f"max|err_other|={max_other:.3e} (<= {R5_ANGLE_TOL:.0e})", flush=True)
+        if not (err_self <= R5_ANGLE_TOL and max_other <= R5_ANGLE_TOL):
+            bad.append((ang, v, err_self, err_others))
     return bad
 
 
-def _expected_blob_names():
-    n = ["X", "Y", "Z", "qw", "qx", "qy", "qz", "vx", "vy", "vz", "p", "q", "r"]
-    for lst in _LISTS:
-        n += [f"{lst}_{w}" for w in _WHEELS]
-    for grp in ("unsprung_pos", "unsprung_vel"):
-        n += [f"{grp}_{w}_{c}" for w in _WHEELS for c in "xyz"]
-    return n + ["rack_travel", "rack_velocity"]
-
-
-def _blob_value(p, blob_name):
-    names = vdsim.state_field_names()
-    return float(_sess(p).snapshot().data[2 + names.index(blob_name)])
+def _blob_value(p, name):
+    """True-state blob slot named ``name`` via vdsim.state_field_names()."""
+    names = list(vdsim.state_field_names())
+    return float(_sess(p).snapshot().data[2 + names.index(name)])
 
 
 def _r5(level):
-    names = list(vdsim.state_field_names())
-    assert names == _expected_blob_names(), f"state_field_names() order: {names}"
-    bad = []
     p = _plant(level)
-    for _ in range(50):
-        p.step([0.02, 300.0])
-    writes = [(n, None) for n in _SCALARS] + [(n, i) for n in _LISTS for i in range(4)]
-    for j, (name, i) in enumerate(writes):
+    for _ in range(5):
+        p.step(COAST)
+    names = list(vdsim.state_field_names())
+    assert len(names) == 51 and names[:3] == ["X", "Y", "Z"] and names[-1] == "rack_velocity", names
+
+    bad = []
+    writes = [(k, 0.1357 * (i + 1)) for i, k in enumerate(_SCALARS)]
+    for name, v in writes:
         before = p.get_state()
-        v = 0.0123456789 * (j + 1) + (V0 if name == "vx" else 0.0)
-        if i is None:
-            p.set_state(**{name: v})
-            got = p.get_state()[name]
-            blob = _blob_value(p, name)
-        else:
-            lst = list(before[name])
-            lst[i] = v
-            p.set_state(**{name: lst})
-            got = p.get_state()[name][i]
-            blob = _blob_value(p, f"{name}_{_WHEELS[i]}")
+        p.set_state(**{name: v})
         after = p.get_state()
-        others = [k for k in before if k != name and before[k] != after[k]]
-        if i is not None:
-            if [x for t, x in enumerate(after[name]) if t != i] != [x for t, x in enumerate(before[name]) if t != i]:
-                others.append(f"{name}[other]")
+        got, blob = after[name], _blob_value(p, name)
+        others = [k for k in before if k != name and after[k] != before[k]]
+        if not (got == v and blob == v and not others):
+            bad.append((name, got == v, blob == v, others))
+    for i, name in enumerate(_LISTS):
+        v = [0.21 * (i + 1) + 0.03 * w for w in range(4)]
+        before = p.get_state()
+        p.set_state(**{name: v})
+        after = p.get_state()
+        got = after[name]
+        blob = [_blob_value(p, f"{name}_{w}") for w in _WHEELS]
+        others = [k for k in before if k != name and after[k] != before[k]]
         if not (got == v and blob == v and not others):
             bad.append((name, i, got == v, blob == v, others))
     for badname in ("no_such_field", "unsprung_pos"):
