@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""0.9.1 Plant API PR-B judgement tests (work order 61, PR-B definition v1).
+"""0.9.1 Plant API PR-B judgement tests (work order 61, PR-B definition v2).
 
 R1 external body load (analytic first-substep response, ramp), R2 impulse
-equivalence, R5 named state, H3 explicit rejection.
+equivalence, R5 named state (including E1 numeric angle round-trip), H3
+explicit rejection.
 
-Every number here is a PO-fixed value of ``definition_b1.md`` (sha256 frozen
-before the first measurement). Do not edit a number to make a run pass; a
-miss is a stop-and-report.
+Every number here is a PO-fixed value of ``definition_b2.md`` (sha256 frozen
+before implementation). Do not edit a number to make a run pass; a miss is a
+stop-and-report.
 
 Negative control: ``VDSIM_091_SITE=<dir>`` runs the same file against a
 pre-change install in ``<dir>`` (v0.9.0 wheel). The new-API tests fail there
-for lack of the API; ``test_r2_negative_controls`` must pass on any build.
+for lack of the API; ``test_r2_negative_controls`` and
+``test_r5_angle_negative_controls`` must pass on any build.
 """
 import math
 import os
@@ -247,6 +249,54 @@ _WHEELS = ("FL", "FR", "RL", "RR")
 _LISTS = ("wheel_spin", "susp_compression", "susp_velocity")
 _SCALARS = ("X", "Y", "Z", "vx", "vy", "vz", "p", "q", "r", "rack_travel", "rack_velocity")
 _ANGLES = ("roll", "pitch", "psi")
+R5_ANGLE_TOL = 1e-12   # [rad] PO E1 decision (mail 6404ac28)
+R5_ANGLE_SEQ = (       # avoids gimbal lock (pitch +-pi/2), exercises +-pi boundary
+    ("psi", 3.1),
+    ("roll", 0.031),
+    ("pitch", -0.017),
+    ("psi", -3.1),
+)
+_QUAT_SLOTS = (2 + 3, 2 + 4, 2 + 5, 2 + 6)   # format header (2) + qw, qx, qy, qz
+
+
+def _quat_from_euler_zyx(roll, pitch, yaw):
+    cr, sr = math.cos(0.5 * roll), math.sin(0.5 * roll)
+    cp, sp = math.cos(0.5 * pitch), math.sin(0.5 * pitch)
+    cy, sy = math.cos(0.5 * yaw), math.sin(0.5 * yaw)
+    return (
+        cr * cp * cy + sr * sp * sy,
+        sr * cp * cy - cr * sp * sy,
+        cr * sp * cy + sr * cp * sy,
+        cr * cp * sy - sr * sp * cy,
+    )
+
+
+def _euler_from_quat_zyx(qw, qx, qy, qz):
+    roll = math.atan2(2.0 * (qw * qx + qy * qz), 1.0 - 2.0 * (qx * qx + qy * qy))
+    sinp = 2.0 * (qw * qy - qz * qx)
+    pitch = math.copysign(0.5 * math.pi, sinp) if abs(sinp) >= 1.0 else math.asin(sinp)
+    yaw = math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
+    return {"roll": roll, "pitch": pitch, "psi": yaw}
+
+
+def _check_angle_writes(getter, setter, label):
+    """Verify PO E1 angle write criterion: written & remaining two angles within 1e-12 rad."""
+    bad = []
+    for ang, v in R5_ANGLE_SEQ:
+        before = getter()
+        keep = {a: before[a] for a in _ANGLES if a != ang}
+        setter(ang, v)
+        after = getter()
+        err_self = abs(after[ang] - v)
+        err_other = {a: abs(after[a] - keep[a]) for a in keep}
+        non_ang = [k for k in before if k not in _ANGLES and before[k] != after[k]]
+        print(f"  R5-E1 {label} {ang}={v:+.3f}: self_err={err_self:.3e} rad, "
+              f"others_err={ {a: f'{e:.3e}' for a, e in err_other.items()} } "
+              f"(<= {R5_ANGLE_TOL:.1e})", flush=True)
+        if not (err_self <= R5_ANGLE_TOL and all(e <= R5_ANGLE_TOL for e in err_other.values())
+                and not non_ang):
+            bad.append((ang, v, err_self, err_other, non_ang))
+    return bad
 
 
 def _expected_blob_names():
@@ -308,14 +358,46 @@ def _r5(level):
     s.set_state_fields({"vy": 0.4242})
     if not (p.get_state()["vy"] == 0.4242 and _blob_value(p, "vy") == 0.4242):
         bad.append(("set_state_fields", "vy"))
-    for ang, v in zip(_ANGLES, (0.031, -0.017, 0.7)):
-        keep = {a: p.get_state()[a] for a in _ANGLES if a != ang}
-        p.set_state(**{ang: v})
-        st = p.get_state()
-        print(f"  INFO R5 {level} {ang} round-trip err={st[ang] - v:+.3e} rad, "
-              f"others err={[st[a] - keep[a] for a in keep]}", flush=True)
-    print(f"  R5 {level}: {len(writes)} writes checked, bad={bad}", flush=True)
+    bad += _check_angle_writes(
+        p.get_state,
+        lambda ang, v: p.set_state(**{ang: v}),
+        level,
+    )
+    print(f"  R5 {level}: {len(writes)} scalar/list writes + {len(R5_ANGLE_SEQ)} angle writes checked, bad={bad}",
+          flush=True)
     assert not bad, f"R5 {level}: {bad}"
+
+
+def test_r5_angle_negative_controls():
+    """Deliberate bug (zeroing the other two angles on write) must fail the E1 check."""
+    bad_nc = []
+    for level in ("L2", "L3"):
+        p = _plant(level)
+        s = _sess(p)
+
+        def blob_angles(sess=s):
+            d = sess.snapshot().data
+            return _euler_from_quat_zyx(d[_QUAT_SLOTS[0]], d[_QUAT_SLOTS[1]],
+                                        d[_QUAT_SLOTS[2]], d[_QUAT_SLOTS[3]])
+
+        def buggy_zero_others(ang, v, sess=s):
+            snap = sess.snapshot()
+            data = list(snap.data)
+            e = {"roll": 0.0, "pitch": 0.0, "psi": 0.0}
+            e[ang] = v
+            q = _quat_from_euler_zyx(e["roll"], e["pitch"], e["psi"])
+            for slot, qv in zip(_QUAT_SLOTS, q):
+                data[slot] = qv
+            snap.data = data
+            sess.restore(snap)
+
+        caught = _check_angle_writes(blob_angles, buggy_zero_others, f"NC-bug-{level}")
+        caught_angs = {c[0] for c in caught}
+        print(f"  R5-E1-NC {level} deliberate zero-others bug caught={len(caught)} ({sorted(caught_angs)})",
+              flush=True)
+        if not {"roll", "pitch", "psi"}.issubset(caught_angs):
+            bad_nc.append((level, caught_angs))
+    assert not bad_nc, f"R5 angle negative control missed deliberate bug: {bad_nc}"
 
 
 def test_r5_named_state_L2():
