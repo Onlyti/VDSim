@@ -129,6 +129,15 @@ def _resolve_tir_path(tp_path: Path, tir_rel: str) -> str:
     return str((_conf_root() / tir_rel).resolve())
 
 
+def _tire_yaml_path(vp_path: Path) -> Path:
+    """Path of the tyre file the vehicle file names (see
+    :func:`_load_tire_setup_for_vehicle` for the lookup order)."""
+    vp_path = Path(vp_path)
+    rel = _load_yaml_sidecar(vp_path, "tire_yaml") or "parts/tire/generic_pacejka.yaml"
+    sibling = vp_path.parent.parent / rel
+    return sibling if sibling.is_file() else find_preset(rel, "tire")
+
+
 def _load_tire_setup_for_vehicle(vp_path: Path) -> vdsim.TireSetup:
     """Tyre setup named by the vehicle file's ``tire_yaml``.
 
@@ -136,9 +145,7 @@ def _load_tire_setup_for_vehicle(vp_path: Path) -> vdsim.TireSetup:
     private car keeps its private tyre), then over :func:`preset_roots`; a
     vehicle file without ``tire_yaml`` gets ``parts/tire/generic_pacejka.yaml``.
     """
-    rel = _load_yaml_sidecar(vp_path, "tire_yaml") or "parts/tire/generic_pacejka.yaml"
-    sibling = vp_path.parent.parent / rel
-    tp_path = sibling if sibling.is_file() else find_preset(rel, "tire")
+    tp_path = _tire_yaml_path(vp_path)
     tp = vdsim.TireParams.from_yaml(str(tp_path))
     if tp.tir_path:
         tp.tir_path = _resolve_tir_path(tp_path, tp.tir_path)
@@ -345,6 +352,58 @@ def _vdsim_version() -> str:
         return version("vdsim")
     except Exception:
         return "source"
+
+
+def _file_sha256(path) -> str:
+    """sha256 hex of the file bytes."""
+    import hashlib
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _yaml_canonical_sha256(path) -> str:
+    """sha256 hex of the YAML content with comments and layout removed.
+
+    The file is parsed with ``yaml.safe_load`` and dumped as JSON with sorted
+    keys, no whitespace and ASCII escapes, then hashed in UTF-8. Two files that
+    differ only in comments or formatting give the same value.
+    """
+    import hashlib
+    import json
+    import yaml
+    data = yaml.safe_load(Path(path).read_text())
+    blob = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def provenance_header(vehicle_yaml, level: str) -> dict:
+    """Version and input identity of a run, for the head of a log or trace.
+
+    :param vehicle_yaml: vehicle file path or preset name
+        (as :func:`resolve_vehicle_config` accepts).
+    :param level: ladder level string of the run (``"L1"`` .. ``"L5"``).
+    :returns: ``{"vdsim_version", "vdsim_git_sha", "level", "vehicle",
+        "tire"}``, plus ``"tir"`` when the tyre file points at a .tir file.
+        ``vehicle`` and ``tire`` are ``{"path", "sha256_raw",
+        "sha256_canonical"}`` (raw = file bytes, canonical = YAML content
+        without comments); ``tir`` is ``{"path", "sha256_raw"}``.
+    """
+    vp_path = Path(resolve_vehicle_config(str(vehicle_yaml))).resolve()
+    tp_path = Path(_tire_yaml_path(vp_path)).resolve()
+    hdr = {
+        "vdsim_version": _vdsim_version(),
+        "vdsim_git_sha": _git_sha(),
+        "level": str(level),
+        "vehicle": {"path": str(vp_path), "sha256_raw": _file_sha256(vp_path),
+                    "sha256_canonical": _yaml_canonical_sha256(vp_path)},
+        "tire": {"path": str(tp_path), "sha256_raw": _file_sha256(tp_path),
+                 "sha256_canonical": _yaml_canonical_sha256(tp_path)},
+    }
+    tir_rel = _load_yaml_sidecar(tp_path, "tir_path")
+    if tir_rel:
+        tir = Path(_resolve_tir_path(tp_path, tir_rel))
+        if tir.is_file():
+            hdr["tir"] = {"path": str(tir), "sha256_raw": _file_sha256(tir)}
+    return hdr
 
 
 def _obs_from_output(o: vdsim.SimOutput, steer_ratio=None, ref_offset=None) -> dict:
@@ -601,6 +660,13 @@ def _fx_to_cmdl1(vp: vdsim.VehicleParams, delta: float, fx: float) -> vdsim.CmdL
         cmd.motor_torque = [0.0, 0.0, 0.0, 0.0]
         cmd.brake_torque = [abs(float(t)) for t in taus]
     return cmd
+
+
+# Public names (0.9.1). The underscore names stay as aliases of the same
+# objects and give no warning in 0.9.x.
+fx_to_cmdl1 = _fx_to_cmdl1
+obs_from_output = _obs_from_output
+load_tire_setup_for_vehicle = _load_tire_setup_for_vehicle
 
 
 #: Meanings of the second command element ``u[1]`` accepted by
@@ -985,6 +1051,8 @@ class VDSimPlant:
       # regression to the customer. `_trace is None` is the OFF fast path.
       self._trace = None
       self._t = 0.0
+      self._base_mu = float(base_mu)
+      self._steady = None
       self._vp_path = vp_path
       # delta_sw needs a ratio the vehicle file states; VehicleParams falls
       # back to a default when the key is absent, and that default must not
@@ -1046,6 +1114,17 @@ class VDSimPlant:
               pace=monitor_pace, wait_s=monitor_wait_s)
 
   @property
+  def session(self):
+      """The ``vdsim.SimSession`` behind this plant (read-only attribute)."""
+      return self._sess
+
+  def wheel_mu(self) -> list:
+      """Friction coefficient under each wheel [FL, FR, RL, RR] from the last
+      session output: the contact mu at the start pose right after
+      :meth:`reset`, the mu the tyres used after a :meth:`step`."""
+      return [float(m) for m in self._sess.output().wheel_mu]
+
+  @property
   def actuator(self):
       """The ``vdsim.ActuatorParams`` currently in force (a copy)."""
       return self._sess.actuator()
@@ -1059,8 +1138,21 @@ class VDSimPlant:
       self._sess.set_actuator(build_actuator_params(actuator))
       self._actuator_spec = actuator
 
-  def reset(self, state0=None):
-      """Seed pose [X, Y, psi, vx, vy, r]; wheel spin = vx/R (make_init_state)."""
+  def reset(self, state0=None, steer0=None, steady_turn=None):
+      """Seed pose [X, Y, psi, vx, vy, r]; wheel spin = vx/R (make_init_state).
+
+      :param steer0: road-wheel steer [rad] the steering actuator starts at (its
+          delay line, lag and servo are preloaded), or None for 0.
+      :param steady_turn: ``{"v": m/s, "radius": m}`` (optional ``settle_max_s``
+          [s], default 60) starts on a settled constant-speed turn instead;
+          state0 and steer0 must then be None. See :meth:`steady_turn_info`.
+      """
+      if steady_turn is not None:
+          if state0 is not None or steer0 is not None:
+              raise ValueError("steady_turn sets the start state and steer: "
+                               "pass state0=None and steer0=None")
+          return self._reset_steady_turn(steady_turn)
+      self._steady = None
       if state0 is None:
           state0 = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       if len(state0) != 6:
@@ -1070,7 +1162,16 @@ class VDSimPlant:
           raise ValueError("state0 values must be finite")
       s0 = vdsim.make_init_state_6dof(
           self._vp, self._ts.wheel[0], x=x, y=y, yaw=psi, vx=vx, vy=vy, r=r)
-      self._sess.reset(s0)
+      if steer0 is None:
+          self._sess.reset(s0)
+      else:
+          s = float(steer0)
+          if not math.isfinite(s):
+              raise ValueError("steer0 must be finite [rad]")
+          opt = vdsim.ResetOptions()
+          opt.has_steer0 = True
+          opt.steer0 = s
+          self._sess.reset(s0, opt)
       self._actuator_spec = self._actuator_built   # reset restores the as-built actuator
       self._t = 0.0
       obs = self._obs()
@@ -1078,6 +1179,112 @@ class VDSimPlant:
           self._mon.reset([0])
           self._mon.publish([{**obs, "t": self._t}], self._mon_t)
       return obs
+
+  def _reset_steady_turn(self, spec):
+      """Start on a settled constant-speed turn (0.9.1 A2 ``steady_turn``).
+
+      Resets to ``[0, 0, 0, v, 0, v/R]``, then drives the plant with a speed PI
+      and a yaw-rate PI on a kinematic steer ``wheelbase/R`` (no trace, no
+      monitor output) until over the last 2 s |v error| <= 1e-3 m/s,
+      |r error| <= 1e-4 |v/R| and the vy spread <= 1e-4 m/s; then holds the
+      2 s mean steer and force for 1 s. The pose is where the hold ended (on
+      the circle through the origin); plant time restarts at 0.
+
+      :param spec: dict: ``v`` [m/s] > 0, ``radius`` [m] != 0 (+ = left turn),
+          optional ``settle_max_s`` [s] > 0 (default 60).
+      :returns: the observation after the hold.
+      :raises ValueError: bad spec, ``longitudinal`` not ``"force"``,
+          ``v^2/|R| >= base_mu*g``, or no settle within ``settle_max_s``.
+      """
+      if not isinstance(spec, dict):
+          raise ValueError("steady_turn must be a dict {'v': m/s, 'radius': m}")
+      unknown = sorted(set(spec) - {"v", "radius", "settle_max_s"})
+      if unknown:
+          raise ValueError(f"steady_turn: unknown keys {unknown}")
+      if "v" not in spec or "radius" not in spec:
+          raise ValueError("steady_turn needs 'v' [m/s] and 'radius' [m]")
+      v, radius = float(spec["v"]), float(spec["radius"])
+      t_max = float(spec.get("settle_max_s", 60.0))
+      if not all(math.isfinite(x) for x in (v, radius, t_max)):
+          raise ValueError("steady_turn values must be finite")
+      if v <= 0.0 or radius == 0.0 or t_max <= 0.0:
+          raise ValueError("steady_turn needs v > 0, radius != 0 and settle_max_s > 0")
+      if self.longitudinal != "force":
+          raise ValueError("steady_turn needs longitudinal='force'")
+      ay = v * v / abs(radius)
+      if ay >= self._base_mu * 9.81:
+          raise ValueError(f"steady_turn ay = v^2/|R| = {ay:.3f} m/s^2 is not below "
+                           f"base_mu*g = {self._base_mu * 9.81:.3f} m/s^2")
+      r_t = v / radius
+      s0 = vdsim.make_init_state_6dof(
+          self._vp, self._ts.wheel[0], x=0.0, y=0.0, yaw=0.0, vx=v, vy=0.0, r=r_t)
+      self._sess.reset(s0)
+      self._actuator_spec = self._actuator_built
+      self._steady = None
+      wb = self._vp.cg_to_front + self._vp.cg_to_rear
+      m = self._vp.mass
+      dt = self.control_dt
+      n_win = max(1, int(round(2.0 / dt)))
+      n_hold = max(1, int(round(1.0 / dt)))
+      n_max = int(math.floor(t_max / dt + 1e-9))
+
+      def advance(delta, fx):
+          cmd = self._command(delta, fx)
+          for _ in range(self._n_sub):
+              self._sess.set_input(cmd)
+              self._sess.tick(self.substep_dt)
+          return self._obs()
+
+      delta, fx = wb / radius, 0.0
+      iv = ir = 0.0
+      hist = []
+      settled_k = None
+      for k in range(n_max):
+          o = advance(delta, fx)
+          ev = v - math.hypot(o["vx"], o["vy"])
+          er = r_t - o["r"]
+          hist.append((ev, er, o["vy"], delta, fx))
+          if len(hist) >= n_win:
+              w = hist[-n_win:]
+              vys = [h[2] for h in w]
+              if (max(abs(h[0]) for h in w) <= 1e-3
+                      and max(abs(h[1]) for h in w) <= 1e-4 * abs(r_t)
+                      and max(vys) - min(vys) <= 1e-4):
+                  settled_k = k + 1
+                  break
+          iv += ev * dt
+          ir += er * dt
+          delta = wb / radius + 0.5 * er + 0.5 * ir
+          fx = m * (1.0 * ev + 0.3 * iv)
+      if settled_k is None:
+          w = hist[-n_win:]
+          raise ValueError(
+              f"steady_turn: no settle within {t_max} s (last window max|v err| = "
+              f"{max(abs(h[0]) for h in w):.3e} m/s, max|r err| = "
+              f"{max(abs(h[1]) for h in w):.3e} rad/s); reset the plant before reuse")
+      w = hist[-n_win:]
+      steer_ss = sum(h[3] for h in w) / len(w)
+      fx_ss = sum(h[4] for h in w) / len(w)
+      for _ in range(n_hold):
+          advance(steer_ss, fx_ss)
+      self._steady = {"v": v, "radius": radius, "ay": ay, "steer_ss": steer_ss,
+                      "fx_ss": fx_ss, "settle_s": settled_k * dt, "hold_s": n_hold * dt}
+      self._t = 0.0
+      obs = self._obs()
+      if self._mon is not None:
+          self._mon.reset([0])
+          self._mon.publish([{**obs, "t": self._t}], self._mon_t)
+      return obs
+
+  def steady_turn_info(self):
+      """Record of the last ``steady_turn`` reset, or None after any other reset.
+
+      Keys: ``v`` [m/s], ``radius`` [m], ``ay`` [m/s^2], ``steer_ss`` [rad] and
+      ``fx_ss`` [N] (the 2 s mean command the hold used; holding it keeps the
+      turn), ``settle_s`` [s] (PI time until the window met the criteria) and
+      ``hold_s`` [s].
+      """
+      return None if self._steady is None else dict(self._steady)
 
   def step(self, u):
       """Advance one control period (ZOH); integrate internally at substep_dt.
@@ -1214,6 +1421,10 @@ class VDSimPlant:
       # record what was used. Other levels keep their earlier record unchanged.
       if self._solver is not None:
           rec["solver"] = dict(self._solver)
+      # 0.9.1 provenance header: input file identity; keys already above keep
+      # their values (the header uses the same version/sha helpers).
+      for k, v in provenance_header(self._vp_path, self.level).items():
+          rec.setdefault(k, v)
       return rec
 
   # ---- trace recording (opt-in) ---------------------------------------
@@ -1286,6 +1497,7 @@ class VDSimPlant:
           "control_dt_s": float(self.control_dt),
           "substep_dt_s": float(self.substep_dt),
           "decimation": decimation,
+          "sources": provenance_header(self._vp_path, self.level),
       }
       # Opt-in channels trace_sample() can fill itself join the per-step set,
       # so step() records them too; the rest stay with the caller.

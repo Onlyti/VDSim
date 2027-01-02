@@ -117,7 +117,7 @@ cd /path/to/VDSim && python3 examples/vla_plant_demo.py     # writes /tmp/vla_pl
 | `psi` | yaw | rad |
 | `vx`, `vy` | body-frame velocity | m/s (+vx fwd, +vy left) |
 | `r` | yaw rate | rad/s (+ = left turn) |
-| `ax`, `ay` | body specific force (accelerometer) | m/s² |
+| `ax`, `ay` | body-axis acceleration, gravity excluded (not accelerometer specific force) | m/s² |
 | `beta` | side-slip `atan2(vy,vx)` | rad |
 | `roll`, `pitch` | quasi-static roll / pitch (L2–L5; L1 → 0) | rad |
 | `wheel[i]` | per wheel `i` (FL0,FR1,RL2,RR3) | dict below |

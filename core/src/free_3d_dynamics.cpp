@@ -224,6 +224,7 @@ public:
         }
         ax_prev_ = 0.0;
         ay_prev_ = 0.0;
+        direct_l1_ = false;
         transient_.fill(ITireModel::Transient{});
         ci_.fill(ITireModel::ContactInput{});
         Re_w_.fill(vp_.wheel_radius_nominal > 1e-6 ? vp_.wheel_radius_nominal : 0.32);
@@ -233,6 +234,7 @@ public:
         tire_Fz_.fill(0.0);
         slip_ratio_.fill(0.0);
         slip_angle_.fill(0.0);
+        wheel_mu_.fill(0.0);
         mz_front_sum_ = 0.0;
         gamma_dae_.fill(0.0);
         toe_dae_.fill(0.0);
@@ -262,7 +264,23 @@ public:
     void step(const ControlInput& u,
               const ContactArray& contacts,
               double dt) noexcept override {
-        const CmdL4 cmd = lower_to_l4(u);
+        // CmdL1 drives the wheels with its own per-wheel torques (0.9.1 D1a, same
+        // rule as the 7-DOF model): the drivetrain and brake subsystems are bypassed,
+        // their pedal channels stay 0 and only the steer is taken from CmdL1.
+        direct_l1_ = std::holds_alternative<CmdL1>(u);
+        CmdL4 cmd;
+        if (direct_l1_) {
+            cmd_l1_ = std::get<CmdL1>(u);
+            cmd.steer_angle_wheel = cmd_l1_.steer_angle_wheel;
+            bool bad = false;
+            for (int i = 0; i < NUM_WHEELS; ++i) {
+                if (!std::isfinite(cmd_l1_.motor_torque[i])) { cmd_l1_.motor_torque[i] = 0.0; bad = true; }
+                if (!std::isfinite(cmd_l1_.brake_torque[i])) { cmd_l1_.brake_torque[i] = 0.0; bad = true; }
+            }
+            if (bad) spdlog::warn("[L5] non-finite CmdL1 torque sanitized");
+        } else {
+            cmd = lower_to_l4(u);
+        }
         if (!(dt > 0.0)) return;
         if (!targets_checked_) warn_equivalent_reactions();
 
@@ -584,6 +602,9 @@ public:
     std::array<double, NUM_WHEELS> tire_Fz()           const override { return tire_Fz_; }
     std::array<double, NUM_WHEELS> wheel_slip_ratio()  const override { return slip_ratio_; }
     std::array<double, NUM_WHEELS> wheel_slip_angle()  const override { return slip_angle_; }
+    // Friction coefficient each wheel's contact reported at the last force
+    // evaluation (0.9.1 A4): min(mu_long, mu_lat), 0 for an invalid contact.
+    std::array<double, NUM_WHEELS> wheel_mu()          const override { return wheel_mu_; }
     const ITireModel* tire(int wheel) const override {
         if (wheel < 0 || wheel >= NUM_WHEELS) return nullptr;
         return tire_[wheel].get();
@@ -693,6 +714,9 @@ private:
     Deriv derivatives(const State& s,
                     const CmdL4& cmd,
                     const ContactArray& contacts) {
+        for (int i = 0; i < NUM_WHEELS; ++i)
+            wheel_mu_[i] = contacts[i].is_valid
+                ? std::min(contacts[i].mu_long, contacts[i].mu_lat) : 0.0;
         const Mat3 R = s.orientation.toRotationMatrix();
         const Vec3 v_body = s.velocity;
         const Vec3 omega  = s.angular_velocity;
@@ -1089,15 +1113,27 @@ private:
         F_rr *= std::tanh(vx_fwd / 0.5);
         F_total_world -= R * Vec3(F_rr, 0.0, 0.0);
 
-        const auto dt_out = drivetrain_->apply(ctx);
-        const std::array<double, NUM_WHEELS> Td = dt_out.wheel_torque;
-        const double effective_brake = driver_cmd.brake
-                                       * (1.0 - std::clamp(dt_out.brake_absorbed, 0.0, 1.0));
-        const DriverCmd cmd_residual{driver_cmd.handwheel_angle,
-                                     driver_cmd.throttle, effective_brake,
-                                     driver_cmd.gear, driver_cmd.handbrake};
-        const SubsystemContext ctx_brake{s, cmd_residual, ctx.dt, ctx.Fz};
-        const std::array<double, NUM_WHEELS> Tb = brake_->wheel_torque(ctx_brake);
+        std::array<double, NUM_WHEELS> Td{};
+        std::array<double, NUM_WHEELS> Tb{};
+        if (direct_l1_) {
+            // CmdL1 per-wheel torques. The brake resists the wheel spin with the same
+            // tanh(omega / 1 rad/s) direction as the default proportional brake.
+            constexpr double kL1BrakeWidth = 1.0;  // [rad/s]
+            for (int i = 0; i < NUM_WHEELS; ++i) {
+                Td[i] = cmd_l1_.motor_torque[i];
+                Tb[i] = -std::tanh(s.wheel_spin[i] / kL1BrakeWidth) * cmd_l1_.brake_torque[i];
+            }
+        } else {
+            const auto dt_out = drivetrain_->apply(ctx);
+            Td = dt_out.wheel_torque;
+            const double effective_brake = driver_cmd.brake
+                                           * (1.0 - std::clamp(dt_out.brake_absorbed, 0.0, 1.0));
+            const DriverCmd cmd_residual{driver_cmd.handwheel_angle,
+                                         driver_cmd.throttle, effective_brake,
+                                         driver_cmd.gear, driver_cmd.handbrake};
+            const SubsystemContext ctx_brake{s, cmd_residual, ctx.dt, ctx.Fz};
+            Tb = brake_->wheel_torque(ctx_brake);
+        }
 
         // Drive / brake torque reactions (work order 43). The spin equation below puts
         // Td + Tb on the wheel; the equal-opposite moment -(Td + Tb) about the spin axis
@@ -1141,11 +1177,12 @@ private:
         // handling still matches the planar L2/L3 models. Penalty path: m_body == mass.
         const Vec3 a_world = F_total_world / m_body;
         const Vec3 a_body = R.transpose() * a_world - omega.cross(v_body);
-        // Reported ax/ay are the body-frame specific force (gravity removed), matching
-        // the planar L2/L3 convention (Fy/m) — the accelerometer/load-transfer signal,
-        // not the body-velocity derivative (which is ~0 in a steady turn).
-        const Vec3 accel_sf_body =
-            R.transpose() * (a_world + Vec3(0.0, 0.0, kGravity));
+        // Reported ax/ay are the inertial acceleration in body axes, gravity excluded:
+        // R^T a_world = d_v_body + omega x v_body. On flat ground this is the planar
+        // L2/L3 Fx/m, Fy/m; it is not the body-velocity derivative alone (~0 in a
+        // steady turn) and not the accelerometer specific force (which adds g R^T z,
+        // i.e. -g sin(pitch) on ax and g sin(roll) cos(pitch) on ay).
+        const Vec3 accel_in_body = R.transpose() * a_world;
         // Gyroscopic coupling of the spinning wheels (theory 20.3, work order 50). Each
         // wheel carries spin angular momentum H_i = I_wheel*omega_spin along its spin axis;
         // a body rotating at omega must supply omega x H, so the wheels exert the reaction
@@ -1197,8 +1234,8 @@ private:
         d_out.dp_world = R * v_body;
         d_out.d_v_body = a_body;
         d_out.d_omega  = alpha_body;
-        d_out.ax_body  = accel_sf_body.x();
-        d_out.ay_body  = accel_sf_body.y();
+        d_out.ax_body  = accel_in_body.x();
+        d_out.ay_body  = accel_in_body.y();
         d_out.d_u_pos = d_upos;
         d_out.d_u_vel = d_uvel;
 
@@ -1545,6 +1582,8 @@ private:
     std::array<bool, 2> drive_unsprung_ {{false, false}};
     std::array<bool, 2> brake_unsprung_ {{true, true}};
     bool targets_checked_ {false};
+    CmdL1 cmd_l1_ {};          // latched CmdL1 of the current step
+    bool  direct_l1_ {false};  // this step is driven by CmdL1 torques
     // Coil-rate spring via the real eye-to-eye length l(z_v) and motion ratio MR=dl/dz_v
     // (from travel_maps): F_susp = k_coil*(l-l_free)*MR -> progressive + bump/rebound
     // asymmetric. k_coil and l_free are cached at attach so the STATIC load and rate match
@@ -1565,6 +1604,7 @@ private:
     std::array<double, NUM_WHEELS> tire_Fz_ {};
     std::array<double, NUM_WHEELS> slip_ratio_ {};
     std::array<double, NUM_WHEELS> slip_angle_ {};
+    std::array<double, NUM_WHEELS> wheel_mu_ {};
     // Per-wheel tire transient + the contact kinematics the tire was last evaluated at,
     // feeding the per-stage (advance_bristle) / per-substep (advance_relaxation) calls.
     std::array<ITireModel::Transient, NUM_WHEELS> transient_ {};

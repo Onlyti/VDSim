@@ -124,6 +124,16 @@ struct DomainRandomization {
     double brake_deadzone_add   {0.0};   // [-] added to brake dead_zone (pad wear)
 };
 
+/**
+ * @brief Options of SimSession::reset(const State&, const ResetOptions&) (0.9.1).
+ *
+ * The defaults reproduce reset(const State&) exactly.
+ */
+struct ResetOptions {
+    bool   has_steer0 {false};  ///< preload the steering actuator output
+    double steer0     {0.0};    ///< road-wheel steer the actuator starts at [rad]
+};
+
 class SimSession {
 public:
     SimSession(std::unique_ptr<IVehicleDynamics> dyn,
@@ -137,6 +147,12 @@ public:
         : SimSession(std::move(dyn), std::move(ground), vp, TireSetup(tp), sp, cfg) {}
 
     void reset(const State& s0);
+    /**
+     * @brief reset(s0) plus options (0.9.1): has_steer0 starts the steering
+     * actuator at steer0 instead of 0.
+     * @throws std::invalid_argument when steer0 is not finite
+     */
+    void reset(const State& s0, const ResetOptions& opt);
 
     // R8: capture / restore everything this session carries between ticks --
     // state, diagnostics, latched command, actuator memory, feedback delay

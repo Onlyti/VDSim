@@ -6,6 +6,29 @@ All notable changes to VDSim are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+- L5 `ax`/`ay` now report inertial acceleration in body axes (gravity excluded),
+  consistent with L2/L3; previously specific force including g·sin(pitch/roll). L5
+  acceleration-command loops now track true acceleration.
+  The L5 IMU acceleration `sensors.ax`/`sensors.ay` follows the same inertial
+  definition; `az` still includes gravity.
+
+### Fixed
+- Wheel friction coefficient readout (`wheel_mu()`, `state_mu_*`) now reports the
+  contact μ at reset and across L1/L3/L4/L5 instead of 0; the L3/L4 D0
+  flat-contact fixtures were updated for the four `state_mu_*` columns (`step>0`,
+  48 values `0→1`) and L3 was aligned to the Ubuntu 22.04 CI container baseline
+  (0-bit diff across all 406 non-`state_mu_*` cells in the same container
+  pre/post A4).
+
+### Compatibility
+- Source-compatible C++ header additions (`actuator.hpp`, `sim_session.hpp`);
+  zero impact on user modules.
+
+### Known limitations
+- 0.9.0 heightmap sessions: L3 (14-DOF) body reacts to terrain between the
+  wheels (body height is referenced at the CG point).
+
 ## [0.9.0] - 2027-01-01
 
 Changes merged to main after the v0.8.3 tag.

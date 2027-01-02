@@ -432,12 +432,39 @@ void SimSession::reset(const State& s0) {
     slip_angle_.fill(0.0);
     wheel_mu_.fill(0.0);
     wheel_mu_peak_.fill(0.0);
+    // 0.9.1 A4: the reset observation reports the contact friction under each
+    // wheel at the start pose -- min(mu_long, mu_lat) with this session's mu
+    // scale, 0 for an invalid contact -- instead of a zeroed buffer. The realized
+    // peak needs a tyre evaluation and stays 0 until the first tick.
+    {
+        ContactArray c0;
+        ground_->query(s0, vp_, c0);
+        for (int i = 0; i < NUM_WHEELS; ++i)
+            wheel_mu_[i] = c0[i].is_valid
+                ? std::min(c0[i].mu_long * mu_scale_, c0[i].mu_lat * mu_scale_) : 0.0;
+    }
     wheel_alpha_peak_.fill(0.0);
     wheel_kappa_peak_.fill(0.0);
     tire_forces_.fill(Vec3::Zero());
     tire_forces_wheel_.fill(Vec3::Zero());
     sensors_meas_ = SensorMeas{};
     last_input_tp_ = std::chrono::steady_clock::now();
+}
+
+/**
+ * @brief reset(s0) plus the 0.9.1 reset options.
+ * @param s0 the reset state
+ * @param opt has_steer0 preloads the steering actuator at steer0 [rad]
+ * @throws std::invalid_argument when steer0 is not finite (nothing is reset)
+ */
+void SimSession::reset(const State& s0, const ResetOptions& opt) {
+    if (opt.has_steer0 && !std::isfinite(opt.steer0))
+        throw std::invalid_argument("ResetOptions.steer0 must be finite");
+    reset(s0);
+    if (opt.has_steer0) {
+        std::lock_guard<std::mutex> lk(mtx_);
+        actuator_.reset(opt.steer0);
+    }
 }
 
 // ---- Work order 51: L5 static aero reference --------------------------------

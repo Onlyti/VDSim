@@ -158,6 +158,7 @@ public:
     void reset(const State& s) noexcept override {
         state_   = s;
         ax_prev_ = 0.0;
+        direct_l1_ = false;
         if (has_powertrain_) engine_gb_.reset();
         pt_T_front_ = pt_T_rear_ = 0.0;
         pt_I_axle_f_ = pt_I_axle_r_ = 0.0;
@@ -168,13 +169,24 @@ public:
         tire_Fz_.fill(0.0);
         slip_ratio_.fill(0.0);
         slip_angle_.fill(0.0);
+        wheel_mu_.fill(0.0);
     }
 
     void step(const ControlInput& u,
               const ContactArray& contacts,
               double dt) noexcept override {
-        // L1-L4 direct dispatch via std::visit. Higher levels fall back to zero.
-        CmdL4 cmd = lower_to_l4(u);
+        // CmdL1 drives the wheels with its own per-wheel torques (0.9.1 D1a, same
+        // rule as the 7-DOF model): no pedal lowering, no engine/drivetrain map, the
+        // pedal channels stay 0 and only the steer is taken. CmdL2..L4 keep the
+        // lowering below; higher levels fall back to zero.
+        direct_l1_ = std::holds_alternative<CmdL1>(u);
+        CmdL4 cmd;
+        if (direct_l1_) {
+            cmd_l1_ = std::get<CmdL1>(u);
+            cmd.steer_angle_wheel = cmd_l1_.steer_angle_wheel;
+        } else {
+            cmd = lower_to_l4(u);
+        }
 
         // NaN/Inf guard on inputs — log once then sanitize.
         auto sanitize = [](double& v, double lo, double hi) {
@@ -185,6 +197,14 @@ public:
         bad |= sanitize(cmd.throttle, 0.0, 1.0);
         bad |= sanitize(cmd.brake,    0.0, 1.0);
         bad |= sanitize(cmd.steer_angle_wheel, -1.5, 1.5);
+        if (direct_l1_) {
+            bool bad_l1 = false;
+            for (int i = 0; i < NUM_WHEELS; ++i) {
+                if (!std::isfinite(cmd_l1_.motor_torque[i])) { cmd_l1_.motor_torque[i] = 0.0; bad_l1 = true; }
+                if (!std::isfinite(cmd_l1_.brake_torque[i])) { cmd_l1_.brake_torque[i] = 0.0; bad_l1 = true; }
+            }
+            bad |= bad_l1;
+        }
         if (bad) spdlog::warn("[L1] non-finite CmdL4 sanitized");
 
         if (!(dt > 0.0) || !std::isfinite(dt)) return;
@@ -200,6 +220,9 @@ public:
     std::array<double, NUM_WHEELS> tire_Fz()           const override { return tire_Fz_; }
     std::array<double, NUM_WHEELS> wheel_slip_ratio()  const override { return slip_ratio_; }
     std::array<double, NUM_WHEELS> wheel_slip_angle()  const override { return slip_angle_; }
+    // Friction coefficient each axle's tyre used (0.9.1 A4): min(mu_long, mu_lat)
+    // of the axle-averaged contact mu, reported on both wheels of the axle.
+    std::array<double, NUM_WHEELS> wheel_mu()          const override { return wheel_mu_; }
     const ITireModel* tire(int wheel) const override {
         if (wheel < 0 || wheel >= NUM_WHEELS) return nullptr;
         return tire_[wheel].get();
@@ -404,7 +427,11 @@ private:
 
         // ---- Drive / brake torques ----
         double Td_f = 0.0, Td_r = 0.0;
-        if (has_powertrain_) {
+        if (direct_l1_) {
+            // CmdL1: summed per axle (the bicycle carries one wheel per axle).
+            Td_f = cmd_l1_.motor_torque[WHEEL_FL] + cmd_l1_.motor_torque[WHEEL_FR];
+            Td_r = cmd_l1_.motor_torque[WHEEL_RL] + cmd_l1_.motor_torque[WHEEL_RR];
+        } else if (has_powertrain_) {
             // Engine map + gearbox torque, advanced once per substep (held across
             // RK4 stages). Reverse sign and reflected inertia are baked in upstream.
             Td_f = pt_T_front_;
@@ -432,8 +459,12 @@ private:
             const double total = Fz_f + Fz_r;
             if (total > 1.0) bias = std::clamp(Fz_f / total, 0.05, 0.95);
         }
-        const double Tb_f_mag =  bias        * cmd.brake * vp_.max_brake_torque;
-        const double Tb_r_mag = (1.0 - bias) * cmd.brake * vp_.max_brake_torque;
+        const double Tb_f_mag = direct_l1_
+            ? cmd_l1_.brake_torque[WHEEL_FL] + cmd_l1_.brake_torque[WHEEL_FR]
+            : bias        * cmd.brake * vp_.max_brake_torque;
+        const double Tb_r_mag = direct_l1_
+            ? cmd_l1_.brake_torque[WHEEL_RL] + cmd_l1_.brake_torque[WHEEL_RR]
+            : (1.0 - bias) * cmd.brake * vp_.max_brake_torque;
         const double Tb_f = -smooth_sign(of,  kBrakeWidth) * Tb_f_mag;
         const double Tb_r = -smooth_sign(or_, kBrakeWidth) * Tb_r_mag;
 
@@ -509,6 +540,8 @@ private:
         slip_ratio_[WHEEL_RL] = slip_ratio_[WHEEL_RR] = kappa_r;
         slip_angle_[WHEEL_FL] = slip_angle_[WHEEL_FR] = alpha_f;
         slip_angle_[WHEEL_RL] = slip_angle_[WHEEL_RR] = alpha_r;
+        wheel_mu_[WHEEL_FL] = wheel_mu_[WHEEL_FR] = std::min(mu_long_f, mu_lat_f);
+        wheel_mu_[WHEEL_RL] = wheel_mu_[WHEEL_RR] = std::min(mu_long_r, mu_lat_r);
 
         return d_out;
     }
@@ -546,8 +579,8 @@ private:
         // once per substep with dt=h and hold the axle drive torque + gear-dependent
         // reflected inertia across the RK4 stages (the spin EOM in derivatives()
         // reads the cached pt_* values). Mirrors the once-per-step begin_step in
-        // the 7-DOF EngineGearboxDrivetrain.
-        if (has_powertrain_) {
+        // the 7-DOF EngineGearboxDrivetrain. A CmdL1 step bypasses the engine map.
+        if (has_powertrain_ && !direct_l1_) {
             const double of  = s0.wheel_spin[WHEEL_FL];
             const double or_ = s0.wheel_spin[WHEEL_RL];
             double driven_omega = 0.0;
@@ -625,6 +658,8 @@ private:
     // the axle drive torque + gear-dependent reflected inertia are cached and held
     // across the RK4 stages.
     bool          has_powertrain_ {false};
+    CmdL1         cmd_l1_ {};          // latched CmdL1 of the current step
+    bool          direct_l1_ {false};  // this step is driven by CmdL1 torques
     EngineGearbox engine_gb_;
     double pt_T_front_  {0.0};
     double pt_T_rear_   {0.0};
@@ -637,6 +672,7 @@ private:
     std::array<double, NUM_WHEELS> tire_Fz_   {};
     std::array<double, NUM_WHEELS> slip_ratio_ {};
     std::array<double, NUM_WHEELS> slip_angle_ {};
+    std::array<double, NUM_WHEELS> wheel_mu_ {};
     // Per-axle (index 0 = front, 1 = rear) tire transient + the contact kinematics the
     // tire was last evaluated at, feeding the per-stage / per-substep advance calls.
     std::array<ITireModel::Transient, NUM_WHEELS> transient_ {};

@@ -133,6 +133,29 @@ void ActuatorModel::reset() {
         if (u->inst) u->inst->reset();
 }
 
+/**
+ * @brief reset() plus a steering channel preloaded at @p steer0 (0.9.1 A2).
+ *
+ * The transport ring is sized for the steer dead time at nominal_dt_ (the
+ * session tick) and filled with steer0; backlash and lag memory hold steer0;
+ * the rate-limit memory and servo position hold steer0 clipped to the travel.
+ * @param steer0 road-wheel steer the channel starts at [rad]
+ */
+void ActuatorModel::reset(double steer0) {
+    reset();
+    const double L = p_.steer.ch.dead_time_s;
+    if (L > 0.0) {
+        const int need = static_cast<int>(std::floor(L / nominal_dt_)) + 3;
+        if (static_cast<int>(steer_buf_.buf.size()) < need) steer_buf_.resize(need);
+        std::fill(steer_buf_.buf.begin(), steer_buf_.buf.end(), steer0);
+    }
+    steer_bl_  = steer0;
+    steer_lag_ = steer0;
+    const double y = saturate(steer0, p_.steer.ch.out_min, p_.steer.ch.out_max);
+    steer_out_ = y;
+    steer_pos_ = y;
+}
+
 CmdL4 ActuatorModel::apply(const CmdL4& desired, double speed_mps, double dt) {
     CmdL4 out = desired;
     if (!initialized_ || dt <= 0.0) return out;

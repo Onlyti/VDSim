@@ -574,6 +574,12 @@ public:
         { return inner_->wheel_slip_ratio(); }
     std::array<double, NUM_WHEELS> wheel_slip_angle() const override
         { return inner_->wheel_slip_angle(); }
+    // 0.9.1 A4: the inner planar model evaluates the tyres, so its per-wheel mu
+    // and realized peak are this model's too.
+    std::array<double, NUM_WHEELS> wheel_mu() const override
+        { return inner_->wheel_mu(); }
+    std::array<double, NUM_WHEELS> wheel_mu_peak() const override
+        { return inner_->wheel_mu_peak(); }
     std::array<double, NUM_WHEELS> wheel_overturning_moment() const override
         { return inner_->wheel_overturning_moment(); }
 
