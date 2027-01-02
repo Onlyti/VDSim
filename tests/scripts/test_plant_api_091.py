@@ -266,30 +266,70 @@ def test_r3_steer0_L3():
 def test_r3_negative_controls():
     """Discrimination: without steady_turn / steer0 the R3 checks must fail.
 
-    (ga) v, vy, r of the reference given through state0 only, same plant and
-    tyre setting as the judgement: the largest wheel slip-angle miss must
-    exceed 0.1 deg at mu 0.3 on the first control step (and on the reset
-    observation). (da) without steer0 the first applied steer must differ
-    from 0.05 rad.
+    Definition v2 (PO mail 977e2376). Same plant and tyre setting as the
+    judgement. Start = state0 (vx = v, vy = 0, r = v/R) through a plain
+    reset (no steady_turn), reference steer and fx applied.
+      (ga) at mu 0.3, the largest wheel slip-angle miss vs the reference
+           after the first control step must exceed 0.1 deg. L1, L2, L3 each.
+      (na) at mu 0.3, the same start held 1 s (100 steps) with the reference
+           steer and fx: max|r - r0|/r0 > 1 % or max|vy - vy0| > 0.01 m/s.
+           r0 = v/R and vy0 = 0 are the state0 values (the reset observation
+           of a plain reset is the zeroed output buffer). L1, L2, L3 each.
+      mu 0.9 of both is printed as info.
+    Info only (supplement 1): the v1 control (reference vx, vy, r and steer)
+    (ga) miss after one step at every level, and at L3 its (na) values.
+    (da) without steer0 the first applied steer must differ from 0.05 rad.
+    Every level is run and printed before the verdict; any required miss
+    means no discrimination -> stop and report (no further change).
     """
+    miss = []
     for level in ("L1", "L2", "L3"):
         for mu in R3_MUS:
             ref = _reference(level, mu)
+            v = _v(mu)
+            r0, vy0 = v / R3_RADIUS, 0.0
             p = _plant(level, mu)
-            o0 = p.reset([0.0, 0.0, 0.0, ref["vx"], ref["vy"], ref["r"]])
-            o1 = p.step([ref["steer"], ref["fx"]])
-            g0 = max(abs(o0["wheel"][i]["alpha"] - ref["alpha"][i]) for i in range(4))
-            g1 = max(abs(o1["wheel"][i]["alpha"] - ref["alpha"][i]) for i in range(4))
-            print(f"  NC(ga) {level} mu={mu} miss_reset={math.degrees(g0):.5f} deg "
-                  f"miss_step1={math.degrees(g1):.5f} deg", flush=True)
+            p.reset([0.0, 0.0, 0.0, v, vy0, r0])
+            dr = dvy = 0.0
+            g1 = None
+            for k in range(100):
+                s = p.step([ref["steer"], ref["fx"]])
+                if k == 0:
+                    g1 = max(abs(s["wheel"][i]["alpha"] - ref["alpha"][i]) for i in range(4))
+                dr = max(dr, abs(s["r"] - r0) / abs(r0))
+                dvy = max(dvy, abs(s["vy"] - vy0))
+            ga_ok = g1 > GA_TOL
+            na_ok = dr > NA_R or dvy > NA_VY
+            tag = "REQ" if mu == 0.3 else "INFO"
+            print(f"  NC2 {tag} {level} mu={mu} (ga) miss_step1={math.degrees(g1):.5f} deg "
+                  f"{'disc' if ga_ok else 'NO-DISC'} | (na) max|r-r0|/r0={dr * 100:.4f}% "
+                  f"max|vy-vy0|={dvy:.6f} m/s {'disc' if na_ok else 'NO-DISC'}", flush=True)
             if mu == 0.3:
-                assert g0 > GA_TOL, f"NC(ga) {level}: reset miss {math.degrees(g0):.5f} <= 0.1 deg"
-                assert g1 > GA_TOL, (f"STOP NC(ga) {level}: state0-only start already within "
-                                     f"0.1 deg after one step ({math.degrees(g1):.5f}); "
-                                     "R3(ga) has no discrimination")
+                if not ga_ok:
+                    miss.append(f"(ga) {level} {math.degrees(g1):.5f} deg")
+                if not na_ok:
+                    miss.append(f"(na) {level} {dr * 100:.4f}% / {dvy:.6f} m/s")
+            # supplement 1 (info): v1 control, reference vx, vy, r and steer
+            q = _plant(level, mu)
+            q.reset([0.0, 0.0, 0.0, ref["vx"], ref["vy"], ref["r"]])
+            e_dr = e_dvy = 0.0
+            e_g1 = None
+            n_hold = 100 if level == "L3" else 1
+            for k in range(n_hold):
+                s = q.step([ref["steer"], ref["fx"]])
+                if k == 0:
+                    e_g1 = max(abs(s["wheel"][i]["alpha"] - ref["alpha"][i]) for i in range(4))
+                e_dr = max(e_dr, abs(s["r"] - ref["r"]) / abs(ref["r"]))
+                e_dvy = max(e_dvy, abs(s["vy"] - ref["vy"]))
+            extra = (f" | (na) max|r-r_ref|/r_ref={e_dr * 100:.4f}% max|vy-vy_ref|={e_dvy:.6f} m/s"
+                     if level == "L3" else "")
+            print(f"  NC1-INFO {level} mu={mu} (ga) miss_step1={math.degrees(e_g1):.5f} deg{extra}",
+                  flush=True)
         first = _steer_series(level, None)[0]
         print(f"  NC(da) {level} first steer_applied without steer0 = {first!r}", flush=True)
-        assert abs(first - 0.05) > DA_TOL, f"NC(da) {level}: {first!r}"
+        if abs(first - 0.05) <= DA_TOL:
+            miss.append(f"(da) {level} {first!r}")
+    assert not miss, f"STOP NC2: no discrimination in {miss}"
 
 
 def test_r3_rejects():
