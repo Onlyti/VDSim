@@ -224,6 +224,7 @@ public:
         }
         ax_prev_ = 0.0;
         ay_prev_ = 0.0;
+        direct_l1_ = false;
         transient_.fill(ITireModel::Transient{});
         ci_.fill(ITireModel::ContactInput{});
         Re_w_.fill(vp_.wheel_radius_nominal > 1e-6 ? vp_.wheel_radius_nominal : 0.32);
@@ -262,7 +263,23 @@ public:
     void step(const ControlInput& u,
               const ContactArray& contacts,
               double dt) noexcept override {
-        const CmdL4 cmd = lower_to_l4(u);
+        // CmdL1 drives the wheels with its own per-wheel torques (0.9.1 D1a, same
+        // rule as the 7-DOF model): the drivetrain and brake subsystems are bypassed,
+        // their pedal channels stay 0 and only the steer is taken from CmdL1.
+        direct_l1_ = std::holds_alternative<CmdL1>(u);
+        CmdL4 cmd;
+        if (direct_l1_) {
+            cmd_l1_ = std::get<CmdL1>(u);
+            cmd.steer_angle_wheel = cmd_l1_.steer_angle_wheel;
+            bool bad = false;
+            for (int i = 0; i < NUM_WHEELS; ++i) {
+                if (!std::isfinite(cmd_l1_.motor_torque[i])) { cmd_l1_.motor_torque[i] = 0.0; bad = true; }
+                if (!std::isfinite(cmd_l1_.brake_torque[i])) { cmd_l1_.brake_torque[i] = 0.0; bad = true; }
+            }
+            if (bad) spdlog::warn("[L5] non-finite CmdL1 torque sanitized");
+        } else {
+            cmd = lower_to_l4(u);
+        }
         if (!(dt > 0.0)) return;
         if (!targets_checked_) warn_equivalent_reactions();
 
@@ -1089,15 +1106,27 @@ private:
         F_rr *= std::tanh(vx_fwd / 0.5);
         F_total_world -= R * Vec3(F_rr, 0.0, 0.0);
 
-        const auto dt_out = drivetrain_->apply(ctx);
-        const std::array<double, NUM_WHEELS> Td = dt_out.wheel_torque;
-        const double effective_brake = driver_cmd.brake
-                                       * (1.0 - std::clamp(dt_out.brake_absorbed, 0.0, 1.0));
-        const DriverCmd cmd_residual{driver_cmd.handwheel_angle,
-                                     driver_cmd.throttle, effective_brake,
-                                     driver_cmd.gear, driver_cmd.handbrake};
-        const SubsystemContext ctx_brake{s, cmd_residual, ctx.dt, ctx.Fz};
-        const std::array<double, NUM_WHEELS> Tb = brake_->wheel_torque(ctx_brake);
+        std::array<double, NUM_WHEELS> Td{};
+        std::array<double, NUM_WHEELS> Tb{};
+        if (direct_l1_) {
+            // CmdL1 per-wheel torques. The brake resists the wheel spin with the same
+            // tanh(omega / 1 rad/s) direction as the default proportional brake.
+            constexpr double kL1BrakeWidth = 1.0;  // [rad/s]
+            for (int i = 0; i < NUM_WHEELS; ++i) {
+                Td[i] = cmd_l1_.motor_torque[i];
+                Tb[i] = -std::tanh(s.wheel_spin[i] / kL1BrakeWidth) * cmd_l1_.brake_torque[i];
+            }
+        } else {
+            const auto dt_out = drivetrain_->apply(ctx);
+            Td = dt_out.wheel_torque;
+            const double effective_brake = driver_cmd.brake
+                                           * (1.0 - std::clamp(dt_out.brake_absorbed, 0.0, 1.0));
+            const DriverCmd cmd_residual{driver_cmd.handwheel_angle,
+                                         driver_cmd.throttle, effective_brake,
+                                         driver_cmd.gear, driver_cmd.handbrake};
+            const SubsystemContext ctx_brake{s, cmd_residual, ctx.dt, ctx.Fz};
+            Tb = brake_->wheel_torque(ctx_brake);
+        }
 
         // Drive / brake torque reactions (work order 43). The spin equation below puts
         // Td + Tb on the wheel; the equal-opposite moment -(Td + Tb) about the spin axis
@@ -1545,6 +1574,8 @@ private:
     std::array<bool, 2> drive_unsprung_ {{false, false}};
     std::array<bool, 2> brake_unsprung_ {{true, true}};
     bool targets_checked_ {false};
+    CmdL1 cmd_l1_ {};          // latched CmdL1 of the current step
+    bool  direct_l1_ {false};  // this step is driven by CmdL1 torques
     // Coil-rate spring via the real eye-to-eye length l(z_v) and motion ratio MR=dl/dz_v
     // (from travel_maps): F_susp = k_coil*(l-l_free)*MR -> progressive + bump/rebound
     // asymmetric. k_coil and l_free are cached at attach so the STATIC load and rate match
