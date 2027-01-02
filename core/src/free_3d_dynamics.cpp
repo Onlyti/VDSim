@@ -234,6 +234,7 @@ public:
         tire_Fz_.fill(0.0);
         slip_ratio_.fill(0.0);
         slip_angle_.fill(0.0);
+        wheel_mu_.fill(0.0);
         mz_front_sum_ = 0.0;
         gamma_dae_.fill(0.0);
         toe_dae_.fill(0.0);
@@ -601,6 +602,9 @@ public:
     std::array<double, NUM_WHEELS> tire_Fz()           const override { return tire_Fz_; }
     std::array<double, NUM_WHEELS> wheel_slip_ratio()  const override { return slip_ratio_; }
     std::array<double, NUM_WHEELS> wheel_slip_angle()  const override { return slip_angle_; }
+    // Friction coefficient each wheel's contact reported at the last force
+    // evaluation (0.9.1 A4): min(mu_long, mu_lat), 0 for an invalid contact.
+    std::array<double, NUM_WHEELS> wheel_mu()          const override { return wheel_mu_; }
     const ITireModel* tire(int wheel) const override {
         if (wheel < 0 || wheel >= NUM_WHEELS) return nullptr;
         return tire_[wheel].get();
@@ -710,6 +714,9 @@ private:
     Deriv derivatives(const State& s,
                     const CmdL4& cmd,
                     const ContactArray& contacts) {
+        for (int i = 0; i < NUM_WHEELS; ++i)
+            wheel_mu_[i] = contacts[i].is_valid
+                ? std::min(contacts[i].mu_long, contacts[i].mu_lat) : 0.0;
         const Mat3 R = s.orientation.toRotationMatrix();
         const Vec3 v_body = s.velocity;
         const Vec3 omega  = s.angular_velocity;
@@ -1597,6 +1604,7 @@ private:
     std::array<double, NUM_WHEELS> tire_Fz_ {};
     std::array<double, NUM_WHEELS> slip_ratio_ {};
     std::array<double, NUM_WHEELS> slip_angle_ {};
+    std::array<double, NUM_WHEELS> wheel_mu_ {};
     // Per-wheel tire transient + the contact kinematics the tire was last evaluated at,
     // feeding the per-stage (advance_bristle) / per-substep (advance_relaxation) calls.
     std::array<ITireModel::Transient, NUM_WHEELS> transient_ {};

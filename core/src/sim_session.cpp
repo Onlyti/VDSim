@@ -432,6 +432,17 @@ void SimSession::reset(const State& s0) {
     slip_angle_.fill(0.0);
     wheel_mu_.fill(0.0);
     wheel_mu_peak_.fill(0.0);
+    // 0.9.1 A4: the reset observation reports the contact friction under each
+    // wheel at the start pose -- min(mu_long, mu_lat) with this session's mu
+    // scale, 0 for an invalid contact -- instead of a zeroed buffer. The realized
+    // peak needs a tyre evaluation and stays 0 until the first tick.
+    {
+        ContactArray c0;
+        ground_->query(s0, vp_, c0);
+        for (int i = 0; i < NUM_WHEELS; ++i)
+            wheel_mu_[i] = c0[i].is_valid
+                ? std::min(c0[i].mu_long * mu_scale_, c0[i].mu_lat * mu_scale_) : 0.0;
+    }
     wheel_alpha_peak_.fill(0.0);
     wheel_kappa_peak_.fill(0.0);
     tire_forces_.fill(Vec3::Zero());

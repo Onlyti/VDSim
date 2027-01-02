@@ -169,6 +169,7 @@ public:
         tire_Fz_.fill(0.0);
         slip_ratio_.fill(0.0);
         slip_angle_.fill(0.0);
+        wheel_mu_.fill(0.0);
     }
 
     void step(const ControlInput& u,
@@ -219,6 +220,9 @@ public:
     std::array<double, NUM_WHEELS> tire_Fz()           const override { return tire_Fz_; }
     std::array<double, NUM_WHEELS> wheel_slip_ratio()  const override { return slip_ratio_; }
     std::array<double, NUM_WHEELS> wheel_slip_angle()  const override { return slip_angle_; }
+    // Friction coefficient each axle's tyre used (0.9.1 A4): min(mu_long, mu_lat)
+    // of the axle-averaged contact mu, reported on both wheels of the axle.
+    std::array<double, NUM_WHEELS> wheel_mu()          const override { return wheel_mu_; }
     const ITireModel* tire(int wheel) const override {
         if (wheel < 0 || wheel >= NUM_WHEELS) return nullptr;
         return tire_[wheel].get();
@@ -536,6 +540,8 @@ private:
         slip_ratio_[WHEEL_RL] = slip_ratio_[WHEEL_RR] = kappa_r;
         slip_angle_[WHEEL_FL] = slip_angle_[WHEEL_FR] = alpha_f;
         slip_angle_[WHEEL_RL] = slip_angle_[WHEEL_RR] = alpha_r;
+        wheel_mu_[WHEEL_FL] = wheel_mu_[WHEEL_FR] = std::min(mu_long_f, mu_lat_f);
+        wheel_mu_[WHEEL_RL] = wheel_mu_[WHEEL_RR] = std::min(mu_long_r, mu_lat_r);
 
         return d_out;
     }
@@ -666,6 +672,7 @@ private:
     std::array<double, NUM_WHEELS> tire_Fz_   {};
     std::array<double, NUM_WHEELS> slip_ratio_ {};
     std::array<double, NUM_WHEELS> slip_angle_ {};
+    std::array<double, NUM_WHEELS> wheel_mu_ {};
     // Per-axle (index 0 = front, 1 = rear) tire transient + the contact kinematics the
     // tire was last evaluated at, feeding the per-stage / per-substep advance calls.
     std::array<ITireModel::Transient, NUM_WHEELS> transient_ {};
