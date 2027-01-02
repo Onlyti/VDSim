@@ -87,7 +87,7 @@ tests:    753/753
 config:   cmake --preset validation && cmake --build --preset validation && ctest --preset validation
 presets:  CMakePresets.json@c98fe5e64c842faaeb06598af46476f3507c18a6
 toolchain: cmake 3.31.10
-commit:   487f76627c5dcc8642016c96120ffc59b4d1e144
+commit:   09edd37c0c12cc1a9dc8a4a24b4f2054e3e7e385
 date:     2027-01-02
 excluded: gui_v3_e2e (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)
 excluded: gui_v3_api_smoke (GUI v3 test group formally deferred -- VDSIM_BUILD_GUI_V3_TESTS=OFF)

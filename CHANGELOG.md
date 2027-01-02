@@ -6,7 +6,21 @@ All notable changes to VDSim are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.9.1] - YYYY-MM-DD
+
+Changes merged to main after the v0.9.0 tag.
+
 ### Added
+- Public plant helper names and read-only session access (A1): `fx_to_cmdl1`,
+  `obs_from_output`, and `load_tire_setup_for_vehicle` in `vdsim_plant` (the
+  leading-underscore names remain as aliases), read-only `VDSimPlant.session`,
+  and `VDSimPlant.wheel_mu()` (A4).
+- Initial steering preload and steady-turn start (A2):
+  `ActuatorModel::reset(double steer0)`, `ResetOptions`, and
+  `SimSession::reset(const State&, const ResetOptions&)` preload the steering
+  channel so a constant `steer0` command comes out unchanged from step 0.
+  `VDSimPlant.reset(steady_turn=...)` and `VDSimPlant.steady_turn_info()` settle
+  a reference closed-loop turn in a scratch session and start from its snapshot.
 - External body force/moment hook (A3): `ExternalBodyLoad` and
   `IVehicleDynamics::set_external_body_load()` (C++),
   `SimSession::set_external_load()` / `clear_external_load()` (C++ and Python),
@@ -23,13 +37,17 @@ All notable changes to VDSim are documented here. Format follows
   (`roll`, `pitch`, `psi`) are written through the orientation quaternion while
   preserving the other two angles; read-only fields raise `KeyError` without
   mutating state.
+- Config provenance header (A6): `provenance_header(vehicle, level)` and
+  `VDSimPlant.provenance()` report raw and comment-free SHA-256 digests of the
+  vehicle and tyre config files; the `vdsim_lab` trace manifest records them
+  under `repro.sources`.
 
 ### Changed
-- L5 `ax`/`ay` now report inertial acceleration in body axes (gravity excluded),
-  consistent with L2/L3; previously specific force including g·sin(pitch/roll). L5
-  acceleration-command loops now track true acceleration.
-  The L5 IMU acceleration `sensors.ax`/`sensors.ay` follows the same inertial
-  definition; `az` still includes gravity.
+- L5 `ax`/`ay` now report inertial acceleration in body axes (`R^T a_world`,
+  gravity excluded), consistent with L2/L3; previously specific force including
+  `g·sin(pitch/roll)`. L5 acceleration-command loops now track true
+  acceleration. The L5 IMU acceleration `sensors.ax`/`sensors.ay` follows the
+  same inertial definition; `az` still includes gravity.
 - L3/L4 (14-DOF) `state.velocity.z()` now reports body vertical velocity
   (`z_s_dot_`, ISO 8855, `+` up) instead of `0`; dynamics integration and
   aero/inner-model inputs remain invariant (`velocity.z() = 0` copy passed
@@ -38,25 +56,43 @@ All notable changes to VDSim are documented here. Format follows
   columns).
 
 ### Fixed
-- Wheel friction coefficient readout (`wheel_mu()`, `state_mu_*`) now reports the
-  contact μ at reset and across L1/L3/L4/L5 instead of 0; the L3/L4 D0
-  flat-contact fixtures were updated for the four `state_mu_*` columns (`step>0`,
-  48 values `0→1`) and L3 was aligned to the Ubuntu 22.04 CI container baseline
-  (0-bit diff across all 406 non-`state_mu_*` cells in the same container
-  pre/post A4).
+- L1 (bicycle) and L5 (free-3D) `CmdL1` direct force/torque drive: `CmdL1` steps
+  now apply per-wheel motor/brake torques and steer directly (the 7-DOF rule,
+  bypassing pedal lowering and drivetrain/brake rescaling) so force and
+  acceleration commands from the plant match L2/L3. `CmdL2`–`CmdL5` keep the
+  lowering path unchanged.
+- Wheel friction coefficient readout (`wheel_mu()`, `state_mu_*`) now reports
+  the contact μ at reset and across L1/L3/L4/L5 instead of `0`; the L3/L4 D0
+  flat-contact fixtures were updated for the four `state_mu_*` columns
+  (`step > 0`, 48 values `0→1`) and L3 was aligned to the Ubuntu 22.04 CI
+  container baseline (0-bit diff across all 406 non-`state_mu_*` cells in the
+  same container pre/post A4).
+- Python bindings no longer import `numpy` eagerly during module initialization
+  via the `SimSession.set_external_load()` default argument
+  (`std::optional<Vec3>` with `py::none()`), keeping `import vdsim` working in
+  isolated environments without `numpy`.
 
 ### Compatibility
-- Source-compatible C++ header additions (`actuator.hpp`, `sim_session.hpp`,
-  `interfaces.hpp`, `snapshot.hpp`; 0 lines deleted vs 0.9.0 / PR-A); zero
-  impact on user modules.
+- Additive-only C++ public header changes across 4 headers / 5 additions
+  (`core/include/vdsim/actuator.hpp`, `interfaces.hpp`, `sim_session.hpp`
+  [`ResetOptions`/`reset(s0, opt)` and `set_external_load`/`clear_external_load`],
+  `snapshot.hpp`; +89/−0 lines vs `v0.9.0`).
+- Source-compatible with existing user modules (default
+  `IVehicleDynamics::set_external_body_load()` returns `false`; zero impact on
+  Python modules). Adding a virtual method to `IVehicleDynamics` extends its
+  vtable, so out-of-tree C++ code inheriting directly from `IVehicleDynamics`
+  must be recompiled against 0.9.1 headers.
 
 ### Known limitations
-- 0.9.0 heightmap sessions: L3 (14-DOF) body reacts to terrain between the
-  wheels (body height is referenced at the CG point).
+- L3 (14-DOF) heightmap sessions: body height is referenced at the CG point, so
+  the body reacts to terrain between the wheels (tracked for 0.10.0).
 - L5 default penalty ground contact has high vertical damping (`c_vert`) and
   `reset()` at `Z = 0` starts inside initial ground penetration (~6g initial
   tyre vertical load until settled); use `reset_settled()` or settle to static
-  equilibrium before handling measurements (tracked as a 0.9.2+ fix candidate).
+  equilibrium before handling measurements (tracked for 0.10.0).
+- L5 IMU `sensors.az` still reports specific force (includes gravity), whereas
+  `sensors.ax`/`sensors.ay` report inertial body-axis acceleration (tracked for
+  0.10.0).
 
 ## [0.9.0] - 2027-01-01
 
