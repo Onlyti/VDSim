@@ -235,6 +235,12 @@ public:
         engine_gb_.set_shift_policy(std::move(fn));
         return true;
     }
+    bool   set_external_body_load(const ExternalBodyLoad& load) noexcept override {
+        ext_load_ = load;
+        ext_load_active_ = (load.force.x() != 0.0 || load.force.y() != 0.0 ||
+                            load.moment.z() != 0.0);
+        return true;
+    }
 
 private:
     struct Deriv {
@@ -471,15 +477,20 @@ private:
         // ---- Body equations of motion (ISO 8855) ----
         // m*(vx_dot - vy*r) = Fx_body  =>  vx_dot = Fx/m + vy*r
         // m*(vy_dot + vx*r) = Fy_body  =>  vy_dot = Fy/m - vx*r
-        const double Fx_total = Fx_body_f + Fx_body_r - F_aero - F_rr + m * gx_b;
-        const double Fy_total = Fy_body_f + Fy_body_r + m * gy_b;
+        double Fx_total = Fx_body_f + Fx_body_r - F_aero - F_rr + m * gx_b;
+        double Fy_total = Fy_body_f + Fy_body_r + m * gy_b;
         // Wheel-z and body-z are parallel (camber=0 assumed); Mz adds directly.
         const double mz_scale_f = lugre_f ? 1.0 : lambda_f;
         const double mz_scale_r = lugre_r ? 1.0 : lambda_r;
         const bool lugre_on = lugre_f && lugre_r;
         const double lambda = std::min(lambda_f, lambda_r);
-        const double Mz_total = a * Fy_body_f - b * Fy_body_r
-                              + mz_scale_f * F_f.Mz + mz_scale_r * F_r.Mz;
+        double Mz_total = a * Fy_body_f - b * Fy_body_r
+                        + mz_scale_f * F_f.Mz + mz_scale_r * F_r.Mz;
+        if (ext_load_active_) {
+            Fx_total += ext_load_.force.x();
+            Fy_total += ext_load_.force.y();
+            Mz_total += ext_load_.moment.z();
+        }
 
         Deriv d_out;
         d_out.dx_world = vx * std::cos(yaw) - vy * std::sin(yaw);
@@ -677,6 +688,8 @@ private:
     // tire was last evaluated at, feeding the per-stage / per-substep advance calls.
     std::array<ITireModel::Transient, NUM_WHEELS> transient_ {};
     std::array<ITireModel::ContactInput, NUM_WHEELS> ci_ {};
+    ExternalBodyLoad ext_load_ {};
+    bool ext_load_active_ {false};
 };
 
 }  // namespace

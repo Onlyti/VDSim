@@ -592,6 +592,14 @@ public:
     double az_body_est()    const override { return az_est_; }
     double heave_z()        const override { return z_s_; }
 
+    bool set_external_body_load(const ExternalBodyLoad& load) noexcept override {
+        inner_->set_external_body_load(load);
+        ext_load_ = load;
+        ext_load_active_ = (load.force.z() != 0.0 || load.moment.x() != 0.0 ||
+                            load.moment.y() != 0.0);
+        return true;
+    }
+
     /// The inner planar model's latch: one fault record for every module of this model.
     detail::ModuleFaultLatch& module_latch() override {
         return dynamic_cast<detail::ModuleGuardHost&>(*inner_).module_latch();
@@ -674,14 +682,20 @@ private:
 
         Deriv6 d;
         d.dz       = z_dot;
-        d.dz_dot   = Fz_sum / std::max(1.0, m_s);
         d.dphi     = phi_dot;
         const double M_overturn = mx_[0] + mx_[1] + mx_[2] + mx_[3];   // camber contact migration
-        d.dphi_dot = (M_roll_spring + m_s * ay * h + M_overturn
-                     + M_roll_contact) / std::max(1e-3, Ixx);
+        double Fz_net = Fz_sum;
+        double Mx_net = M_roll_spring + m_s * ay * h + M_overturn + M_roll_contact;
+        double My_net = M_pitch_spring + M_inertia_pitch + M_pitch_contact;
+        if (ext_load_active_) {
+            Fz_net += ext_load_.force.z();
+            Mx_net += ext_load_.moment.x();
+            My_net += ext_load_.moment.y();
+        }
+        d.dz_dot   = Fz_net / std::max(1.0, m_s);
+        d.dphi_dot = Mx_net / std::max(1e-3, Ixx);
         d.dth      = th_dot;
-        d.dth_dot  = (M_pitch_spring + M_inertia_pitch
-                     + M_pitch_contact) / std::max(1e-3, Iyy);
+        d.dth_dot  = My_net / std::max(1e-3, Iyy);
 
         // Unsprung mass per corner: m_u · z̈_u = -F_susp(on sprung) - k_tire · z_u
         // = +F_susp_on_unsprung - k_tire · z_u
@@ -814,6 +828,8 @@ private:
     std::array<detail::ContactLoad, NUM_WHEELS> contact_loads_ {};
     std::array<Vec3, NUM_WHEELS> contact_force_delta_world_ {};
     std::array<Vec3, NUM_WHEELS> contact_full_force_world_ {};
+    ExternalBodyLoad ext_load_ {};
+    bool ext_load_active_ {false};
 
     // Optional hardpoint kinematics (Ld4 Stage D).  When attached, replaces
     // the lumped vp_.camber_per_roll · phi heuristic for the corresponding axle.

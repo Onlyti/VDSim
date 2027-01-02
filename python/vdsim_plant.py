@@ -1286,6 +1286,50 @@ class VDSimPlant:
       """
       return None if self._steady is None else dict(self._steady)
 
+  def set_external_load(self, force=(0.0, 0.0, 0.0), moment=(0.0, 0.0, 0.0),
+                        point=(0.0, 0.0, 0.0), ramp_s=0.0):
+      """Apply an external body-frame wrench at a CG-relative point (0.9.1 A3).
+
+      All vectors are in the ISO 8855 body frame (x forward, y left, z up).
+      The CG moment is ``moment + cross(point, force)``, integrated inside each
+      step without overwriting state. Linearly ramps from the current load over
+      ``ramp_s`` [s] (0 = immediate). On planar models (L1/L2), non-zero ``Fz``,
+      ``Mx``, ``My``, or ``point[2]`` raises ``ValueError`` (H3).
+
+      :param force: ``(Fx, Fy, Fz)`` [N]
+      :param moment: ``(Mx, My, Mz)`` [N m] about the CG
+      :param point: ``(x, y, z)`` [m] application point relative to the CG
+      :param ramp_s: linear ramp duration [s] (>= 0)
+      """
+      self._sess.set_external_load(force, moment, point, float(ramp_s))
+
+  def clear_external_load(self, ramp_s=0.0):
+      """Clear the external body load to zero over ``ramp_s`` [s] (0.9.1 A3).
+
+      :param ramp_s: linear ramp duration [s] (>= 0; 0 = immediate)
+      """
+      self._sess.clear_external_load(float(ramp_s))
+
+  def get_state(self):
+      """Return the true State as a named dict (0.9.1 A5).
+
+      Writable keys: ``X, Y, Z`` [m], ``roll, pitch, psi`` [rad],
+      ``vx, vy, vz`` [m/s], ``p, q, r`` [rad/s], ``wheel_spin`` [rad/s] (4-list),
+      ``susp_compression`` [m] (4-list), ``susp_velocity`` [m/s] (4-list),
+      ``rack_travel`` [m], ``rack_velocity`` [m/s].
+      Read-only keys: ``unsprung_pos`` [m] (4x3), ``unsprung_vel`` [m/s] (4x3).
+      """
+      return self._sess.state_dict()
+
+  def set_state(self, **fields):
+      """Partially update named State fields while keeping actuator and tire transients.
+
+      Angles (``roll``, ``pitch``, ``psi`` [rad]) are written through the
+      orientation quaternion while keeping the other two angles. Unknown or
+      read-only field names raise ``KeyError`` without altering the state.
+      """
+      self._sess.set_state_fields(fields)
+
   def step(self, u):
       """Advance one control period (ZOH); integrate internally at substep_dt.
 

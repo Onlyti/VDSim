@@ -347,6 +347,13 @@ public:
         ext_fz_ = fz; use_ext_fz_ = true;
     }
 
+    bool set_external_body_load(const ExternalBodyLoad& load) noexcept override {
+        ext_load_ = load;
+        ext_load_active_ = (load.force.x() != 0.0 || load.force.y() != 0.0 ||
+                            load.moment.z() != 0.0);
+        return true;
+    }
+
     /// User-module fault latch (work order 51b).
     detail::ModuleFaultLatch& module_latch() override { return module_latch_; }
 
@@ -902,6 +909,11 @@ private:
         }
         Fx_total += m * gx_gravity - normal_leak_x;
         Fy_total += m * gy_gravity - normal_leak_y;
+        if (ext_load_active_) {
+            Fx_total += ext_load_.force.x();
+            Fy_total += ext_load_.force.y();
+            Mz_total += ext_load_.moment.z();
+        }
 
         Deriv d_out;
         d_out.dx_world = vx * std::cos(yaw) - vy * std::sin(yaw);
@@ -1171,6 +1183,8 @@ private:
     // External per-wheel Fz for grip (L3 dynamic load), one-shot per step.
     std::array<double, NUM_WHEELS> ext_fz_          {{0.0, 0.0, 0.0, 0.0}};
     bool use_ext_fz_ {false};
+    ExternalBodyLoad ext_load_ {};
+    bool ext_load_active_ {false};
 };
 
 }  // namespace

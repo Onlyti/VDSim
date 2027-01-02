@@ -5,6 +5,9 @@
 #include <pybind11/numpy.h>
 #include <pybind11/functional.h>
 
+#include <unordered_map>
+#include <unordered_set>
+
 #include "vdsim/aero.hpp"
 #include "vdsim/contact.hpp"
 #include "vdsim/control.hpp"
@@ -1335,6 +1338,9 @@ PYBIND11_MODULE(vdsim, m) {
         .def("wheel_mu_peak",    &vdsim::IVehicleDynamics::wheel_mu_peak)
         .def("wheel_alpha_peak", &vdsim::IVehicleDynamics::wheel_alpha_peak)
         .def("wheel_kappa_peak", &vdsim::IVehicleDynamics::wheel_kappa_peak)
+        .def("set_external_body_load", &vdsim::IVehicleDynamics::set_external_body_load,
+             py::arg("load"),
+             "Set an external body-frame wrench at the CG (0.9.1 A3; False if unsupported).")
         .def("tire",
              [](vdsim::IVehicleDynamics& d, int wheel) { return d.tire(wheel); },
              py::arg("wheel") = 0,
@@ -1638,6 +1644,17 @@ PYBIND11_MODULE(vdsim, m) {
                 return s;
             }));
 
+    py::class_<vdsim::ExternalBodyLoad>(m, "ExternalBodyLoad")
+        .def(py::init<>())
+        .def_readwrite("force",  &vdsim::ExternalBodyLoad::force,
+             "Body-frame force [N] (ISO 8855: x forward, y left, z up).")
+        .def_readwrite("moment", &vdsim::ExternalBodyLoad::moment,
+             "Body-frame moment about the CG [N m].");
+
+    m.def("state_field_names", &vdsim::snap::state_field_names,
+          py::return_value_policy::copy,
+          "Field names of the State block in SessionSnapshot put_state() order (0.9.1 A5).");
+
     py::class_<vdsim::ResetOptions>(m, "ResetOptions")
         .def(py::init<>())
         .def_readwrite("has_steer0", &vdsim::ResetOptions::has_steer0)
@@ -1671,6 +1688,145 @@ PYBIND11_MODULE(vdsim, m) {
              "Return the spawn pose dropped onto this session's ground (R7).")
         .def("aero_reference", &vdsim::SimSession::aero_reference,
              "L5 static aero reference of the last reset (settle run, work order 51).")
+        .def("set_external_load",
+             [](vdsim::SimSession& s,
+                const vdsim::Vec3& force,
+                const vdsim::Vec3& moment,
+                const vdsim::Vec3& point,
+                double ramp_s) {
+                 s.set_external_load(force, moment, point, ramp_s);
+             },
+             py::arg("force") = vdsim::Vec3::Zero(),
+             py::arg("moment") = vdsim::Vec3::Zero(),
+             py::arg("point") = vdsim::Vec3::Zero(),
+             py::arg("ramp_s") = 0.0,
+             "Apply an external body-frame wrench (force [N], moment [N m]) at CG-relative "
+             "point [m] with optional linear ramp_s [s] (0.9.1 A3). Raises ValueError on "
+             "unsupported models or out-of-plane components on L1/L2 (H3).")
+        .def("clear_external_load", &vdsim::SimSession::clear_external_load,
+             py::arg("ramp_s") = 0.0,
+             "Clear the external body load to zero over ramp_s [s] (0.9.1 A3).")
+        .def("state_dict",
+             [](const vdsim::SimSession& s) {
+                 const auto snap = s.snapshot();
+                 const auto& names = vdsim::snap::state_field_names();
+                 if (snap.d.size() < 2 + names.size())
+                     throw std::runtime_error("SessionSnapshot: truncated state block");
+                 auto slot = [&](const std::string& key) -> double {
+                     for (std::size_t i = 0; i < names.size(); ++i)
+                         if (names[i] == key) return snap.d[2 + i];
+                     throw std::runtime_error("missing state field: " + key);
+                 };
+                 const vdsim::Quat q(slot("qw"), slot("qx"), slot("qy"), slot("qz"));
+                 const vdsim::Euler e = vdsim::euler_from_quat(q);
+                 py::dict out;
+                 for (const char* k : {"X", "Y", "Z", "vx", "vy", "vz",
+                                       "p", "q", "r", "rack_travel", "rack_velocity"}) {
+                     out[py::str(k)] = slot(k);
+                 }
+                 out["roll"]  = e.roll;
+                 out["pitch"] = e.pitch;
+                 out["psi"]   = e.yaw;
+                 static const char* kWheels[4] = {"FL", "FR", "RL", "RR"};
+                 for (const char* grp : {"wheel_spin", "susp_compression", "susp_velocity"}) {
+                     py::list lst;
+                     for (int i = 0; i < 4; ++i)
+                         lst.append(slot(std::string(grp) + "_" + kWheels[i]));
+                     out[py::str(grp)] = std::move(lst);
+                 }
+                 for (const char* grp : {"unsprung_pos", "unsprung_vel"}) {
+                     py::list outer;
+                     for (int i = 0; i < 4; ++i) {
+                         py::list v;
+                         v.append(slot(std::string(grp) + "_" + kWheels[i] + "_x"));
+                         v.append(slot(std::string(grp) + "_" + kWheels[i] + "_y"));
+                         v.append(slot(std::string(grp) + "_" + kWheels[i] + "_z"));
+                         outer.append(std::move(v));
+                     }
+                     out[py::str(grp)] = std::move(outer);
+                 }
+                 return out;
+             },
+             "Return the true State as a named dict (0.9.1 A5; unsprung_* are read-only).")
+        .def("set_state_fields",
+             [](vdsim::SimSession& s, const py::dict& fields) {
+                 const auto& names = vdsim::snap::state_field_names();
+                 std::unordered_map<std::string, std::size_t> idx;
+                 idx.reserve(names.size());
+                 for (std::size_t i = 0; i < names.size(); ++i) idx[names[i]] = i;
+
+                 static const std::unordered_set<std::string> kScalars = {
+                     "X", "Y", "Z", "vx", "vy", "vz", "p", "q", "r",
+                     "rack_travel", "rack_velocity"
+                 };
+                 static const std::unordered_set<std::string> kLists = {
+                     "wheel_spin", "susp_compression", "susp_velocity"
+                 };
+                 static const std::unordered_set<std::string> kAngles = {
+                     "roll", "pitch", "psi"
+                 };
+                 static const char* kWheels[4] = {"FL", "FR", "RL", "RR"};
+
+                 // Validate all keys and values before mutating the session.
+                 std::vector<std::pair<std::size_t, double>> scalar_writes;
+                 bool has_roll = false, has_pitch = false, has_psi = false;
+                 double roll_v = 0.0, pitch_v = 0.0, psi_v = 0.0;
+                 for (auto item : fields) {
+                     const std::string key = py::cast<std::string>(item.first);
+                     if (kScalars.count(key)) {
+                         const double v = py::cast<double>(item.second);
+                         if (!std::isfinite(v))
+                             throw std::invalid_argument("set_state_fields: non-finite value for " + key);
+                         scalar_writes.emplace_back(2 + idx.at(key), v);
+                     } else if (kLists.count(key)) {
+                         const auto vec = py::cast<std::vector<double>>(item.second);
+                         if (vec.size() != 4)
+                             throw std::invalid_argument("set_state_fields: " + key + " must have length 4");
+                         for (int i = 0; i < 4; ++i) {
+                             if (!std::isfinite(vec[i]))
+                                 throw std::invalid_argument("set_state_fields: non-finite value in " + key);
+                             scalar_writes.emplace_back(
+                                 2 + idx.at(key + "_" + kWheels[i]), vec[i]);
+                         }
+                     } else if (kAngles.count(key)) {
+                         const double v = py::cast<double>(item.second);
+                         if (!std::isfinite(v))
+                             throw std::invalid_argument("set_state_fields: non-finite angle for " + key);
+                         if (key == "roll")       { has_roll = true;  roll_v = v; }
+                         else if (key == "pitch") { has_pitch = true; pitch_v = v; }
+                         else                     { has_psi = true;   psi_v = v; }
+                     } else {
+                         throw py::key_error("unknown or read-only state field: " + key);
+                     }
+                 }
+
+                 auto snap = s.snapshot();
+                 if (snap.d.size() < 2 + names.size())
+                     throw std::runtime_error("SessionSnapshot: truncated state block");
+                 for (const auto& kv : scalar_writes)
+                     snap.d[kv.first] = kv.second;
+                 if (has_roll || has_pitch || has_psi) {
+                     const std::size_t iqw = 2 + idx.at("qw");
+                     const std::size_t iqx = 2 + idx.at("qx");
+                     const std::size_t iqy = 2 + idx.at("qy");
+                     const std::size_t iqz = 2 + idx.at("qz");
+                     vdsim::Euler e = vdsim::euler_from_quat(
+                         vdsim::Quat(snap.d[iqw], snap.d[iqx], snap.d[iqy], snap.d[iqz]));
+                     if (has_roll)  e.roll  = roll_v;
+                     if (has_pitch) e.pitch = pitch_v;
+                     if (has_psi)   e.yaw   = psi_v;
+                     const vdsim::Quat q = vdsim::quat_from_euler(e);
+                     snap.d[iqw] = q.w();
+                     snap.d[iqx] = q.x();
+                     snap.d[iqy] = q.y();
+                     snap.d[iqz] = q.z();
+                 }
+                 s.restore(snap);
+             },
+             py::arg("fields"),
+             "Partially update named State fields while preserving actuator and tire transients "
+             "(0.9.1 A5). Angles (roll/pitch/psi) update the quaternion while keeping the other "
+             "two angles. Raises KeyError on unknown or read-only fields without modifying state.")
         .def("reset_settled", &vdsim::SimSession::reset_settled, py::arg("state"),
              "settle_on_ground() then reset(); returns the settled state.")
         .def("set_seed", &vdsim::SimSession::set_seed, py::arg("seed"),
