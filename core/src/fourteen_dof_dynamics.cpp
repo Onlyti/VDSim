@@ -159,7 +159,11 @@ public:
             state_.susp_velocity[i]    = 0.0;
         }
         z_s_ = 0.0; z_s_dot_ = 0.0;
-        inner_->reset(state_);
+        // Keep the planar inner model invariant to reported vertical velocity
+        // across restore() (snapshot carries state_.velocity.z() == z_s_dot_).
+        State inner_s = state_;
+        inner_s.velocity.z() = 0.0;
+        inner_->reset(inner_s);
         phi_ = 0.0; phi_dot_ = 0.0;
         th_  = 0.0; th_dot_  = 0.0;
         z_u_     = {{0.0, 0.0, 0.0, 0.0}};
@@ -266,13 +270,16 @@ public:
                     c4 ? DriverCmd{c4->steer_angle_wheel, c4->throttle, c4->brake, c4->gear,
                                    c4->handbrake, c4->steer_mode, c4->steer_actuator}
                        : DriverCmd{steer_rad, 0.0, 0.0, 1, false, SteerMode::Angle, 0.0};
-                const SubsystemContext actx{state_, aero_cmd, dt};
+                // Dynamics invariance (0.9.1 B3-1): aero_module_ receives vz=0 as before.
+                State aero_state = state_;
+                aero_state.velocity.z() = 0.0;
+                const SubsystemContext actx{aero_state, aero_cmd, dt};
                 AeroState as;
                 as.dz = z_s_;
                 as.pitch = th_;
                 as.roll = phi_;
                 aero = aero_loads_from_forces(
-                    vp_, aero_module_->compute(actx, make_aero_input(vp_, state_.velocity, as)),
+                    vp_, aero_module_->compute(actx, make_aero_input(vp_, aero_state.velocity, as)),
                     false);
             } else if (aero_el) {
                 AeroState as;
@@ -592,6 +599,15 @@ public:
     double az_body_est()    const override { return az_est_; }
     double heave_z()        const override { return z_s_; }
 
+    bool set_external_body_load(const ExternalBodyLoad& load) noexcept override {
+        inner_->set_external_body_load(load);
+        ext_load_ = load;
+        ext_load_active_ = (load.force.z() != 0.0 || load.moment.x() != 0.0 ||
+                            load.moment.y() != 0.0);
+        ext_planar_active_ = (load.force.x() != 0.0 || load.force.y() != 0.0);
+        return true;
+    }
+
     /// The inner planar model's latch: one fault record for every module of this model.
     detail::ModuleFaultLatch& module_latch() override {
         return dynamic_cast<detail::ModuleGuardHost&>(*inner_).module_latch();
@@ -674,14 +690,20 @@ private:
 
         Deriv6 d;
         d.dz       = z_dot;
-        d.dz_dot   = Fz_sum / std::max(1.0, m_s);
         d.dphi     = phi_dot;
         const double M_overturn = mx_[0] + mx_[1] + mx_[2] + mx_[3];   // camber contact migration
-        d.dphi_dot = (M_roll_spring + m_s * ay * h + M_overturn
-                     + M_roll_contact) / std::max(1e-3, Ixx);
+        double Fz_net = Fz_sum;
+        double Mx_net = M_roll_spring + m_s * ay * h + M_overturn + M_roll_contact;
+        double My_net = M_pitch_spring + M_inertia_pitch + M_pitch_contact;
+        if (ext_load_active_) {
+            Fz_net += ext_load_.force.z();
+            Mx_net += ext_load_.moment.x();
+            My_net += ext_load_.moment.y();
+        }
+        d.dz_dot   = Fz_net / std::max(1.0, m_s);
+        d.dphi_dot = Mx_net / std::max(1e-3, Ixx);
         d.dth      = th_dot;
-        d.dth_dot  = (M_pitch_spring + M_inertia_pitch
-                     + M_pitch_contact) / std::max(1e-3, Iyy);
+        d.dth_dot  = My_net / std::max(1e-3, Iyy);
 
         // Unsprung mass per corner: m_u · z̈_u = -F_susp(on sprung) - k_tire · z_u
         // = +F_susp_on_unsprung - k_tire · z_u
@@ -708,8 +730,15 @@ private:
     void integrate_vertical(double dt) noexcept {
         const int N = solver_substeps(sp_, dt);
         const double h = dt / static_cast<double>(N);
-        const double ax = inner_->ax_body_est();
-        const double ay = inner_->ay_body_est();
+        // External CG force has zero arm about the CG and does not generate the
+        // ground-reaction inertial roll/pitch couples (m_s * ay * h, -m_s * ax * h);
+        // non-CG application heights enter directly via ext_load_.moment (point x F).
+        const double ax = ext_planar_active_
+            ? (inner_->ax_body_est() - ext_load_.force.x() / vp_.mass)
+            : inner_->ax_body_est();
+        const double ay = ext_planar_active_
+            ? (inner_->ay_body_est() - ext_load_.force.y() / vp_.mass)
+            : inner_->ay_body_est();
 
         auto shift_zu = [](const std::array<double, NUM_WHEELS>& zu,
                             const std::array<double, NUM_WHEELS>& d,
@@ -771,6 +800,9 @@ private:
         // body angular velocity so the gyro/IMU sees them (z = yaw rate from inner).
         state_.angular_velocity.x() = phi_dot_;
         state_.angular_velocity.y() = th_dot_;
+        // Body vertical velocity lives in the L3 vertical model (up = +); publish it
+        // into state_.velocity.z() without feeding it back into the dynamics.
+        state_.velocity.z() = z_s_dot_;
         for (int i = 0; i < NUM_WHEELS; ++i) {
             const double z_corner = z_s_ + ry_[i] * phi_ - rx_[i] * th_;
             const double v_corner = z_s_dot_ + ry_[i] * phi_dot_ - rx_[i] * th_dot_;
@@ -814,6 +846,9 @@ private:
     std::array<detail::ContactLoad, NUM_WHEELS> contact_loads_ {};
     std::array<Vec3, NUM_WHEELS> contact_force_delta_world_ {};
     std::array<Vec3, NUM_WHEELS> contact_full_force_world_ {};
+    ExternalBodyLoad ext_load_ {};
+    bool ext_load_active_ {false};
+    bool ext_planar_active_ {false};
 
     // Optional hardpoint kinematics (Ld4 Stage D).  When attached, replaces
     // the lumped vp_.camber_per_roll · phi heuristic for the corresponding axle.

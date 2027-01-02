@@ -158,6 +158,7 @@ public:
     void reset(const State& s) noexcept override {
         state_   = s;
         ax_prev_ = 0.0;
+        ax_ext_prev_ = 0.0;
         direct_l1_ = false;
         if (has_powertrain_) engine_gb_.reset();
         pt_T_front_ = pt_T_rear_ = 0.0;
@@ -235,6 +236,12 @@ public:
         engine_gb_.set_shift_policy(std::move(fn));
         return true;
     }
+    bool   set_external_body_load(const ExternalBodyLoad& load) noexcept override {
+        ext_load_ = load;
+        ext_load_active_ = (load.force.x() != 0.0 || load.force.y() != 0.0 ||
+                            load.moment.z() != 0.0);
+        return true;
+    }
 
 private:
     struct Deriv {
@@ -292,7 +299,9 @@ private:
 
         // Quasi-static longitudinal weight transfer (1-step lag on ax to
         // avoid self-reference).  ax > 0 (accel) -> rear loaded.
-        const double dFz_long = m * ax_prev_ * h_cg / L;
+        // External CG force has zero arm about the CG and does not enter weight transfer.
+        const double ax_wt = (ax_ext_prev_ != 0.0) ? (ax_prev_ - ax_ext_prev_) : ax_prev_;
+        const double dFz_long = m * ax_wt * h_cg / L;
         double Fz_f = m * kGravity * cos_slope * b / L + Fz_aero_f - dFz_long;
         double Fz_r = m * kGravity * cos_slope * a / L + Fz_aero_r + dFz_long;
         // Clamp to non-negative (extreme braking can lift rear).
@@ -471,15 +480,20 @@ private:
         // ---- Body equations of motion (ISO 8855) ----
         // m*(vx_dot - vy*r) = Fx_body  =>  vx_dot = Fx/m + vy*r
         // m*(vy_dot + vx*r) = Fy_body  =>  vy_dot = Fy/m - vx*r
-        const double Fx_total = Fx_body_f + Fx_body_r - F_aero - F_rr + m * gx_b;
-        const double Fy_total = Fy_body_f + Fy_body_r + m * gy_b;
+        double Fx_total = Fx_body_f + Fx_body_r - F_aero - F_rr + m * gx_b;
+        double Fy_total = Fy_body_f + Fy_body_r + m * gy_b;
         // Wheel-z and body-z are parallel (camber=0 assumed); Mz adds directly.
         const double mz_scale_f = lugre_f ? 1.0 : lambda_f;
         const double mz_scale_r = lugre_r ? 1.0 : lambda_r;
         const bool lugre_on = lugre_f && lugre_r;
         const double lambda = std::min(lambda_f, lambda_r);
-        const double Mz_total = a * Fy_body_f - b * Fy_body_r
-                              + mz_scale_f * F_f.Mz + mz_scale_r * F_r.Mz;
+        double Mz_total = a * Fy_body_f - b * Fy_body_r
+                        + mz_scale_f * F_f.Mz + mz_scale_r * F_r.Mz;
+        if (ext_load_active_) {
+            Fx_total += ext_load_.force.x();
+            Fy_total += ext_load_.force.y();
+            Mz_total += ext_load_.moment.z();
+        }
 
         Deriv d_out;
         d_out.dx_world = vx * std::cos(yaw) - vy * std::sin(yaw);
@@ -615,6 +629,7 @@ private:
             const Deriv k = derivatives(s0, cmd, contacts);
             state_   = apply(s0, k, h);
             ax_prev_ = k.ax_body;
+            ax_ext_prev_ = ext_load_active_ ? ext_load_.force.x() / vp_.mass : 0.0;
             if (lugre_on) advance_bristle_(h);
             return;
         }
@@ -640,6 +655,7 @@ private:
 
         state_   = apply(s0, k, h);
         ax_prev_ = k.ax_body;
+        ax_ext_prev_ = ext_load_active_ ? ext_load_.force.x() / vp_.mass : 0.0;
         // Carcass relaxation + relaxation-length lag, once per substep (tire-owned).
         advance_relaxation_(h);
     }
@@ -677,6 +693,9 @@ private:
     // tire was last evaluated at, feeding the per-stage / per-substep advance calls.
     std::array<ITireModel::Transient, NUM_WHEELS> transient_ {};
     std::array<ITireModel::ContactInput, NUM_WHEELS> ci_ {};
+    ExternalBodyLoad ext_load_ {};
+    bool ext_load_active_ {false};
+    double ax_ext_prev_ {0.0};
 };
 
 }  // namespace

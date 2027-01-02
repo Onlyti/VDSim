@@ -70,5 +70,14 @@ inline double get(const std::vector<double>& v, std::size_t& p) {
 void  put_state(std::vector<double>& v, const State& s);
 State get_state(const std::vector<double>& v, std::size_t& p);
 
+/**
+ * @brief Field names of the State block in put_state() snapshot order (0.9.1 A5).
+ *
+ * Single source of truth shared by C++ and Python so named state access never
+ * hardcodes numeric blob offsets.
+ * @return ordered list of scalar field names matching put_state()
+ */
+const std::vector<std::string>& state_field_names();
+
 }  // namespace snap
 }  // namespace vdsim

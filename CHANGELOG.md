@@ -6,12 +6,36 @@ All notable changes to VDSim are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+- External body force/moment hook (A3): `ExternalBodyLoad` and
+  `IVehicleDynamics::set_external_body_load()` (C++),
+  `SimSession::set_external_load()` / `clear_external_load()` (C++ and Python),
+  and `VDSimPlant.set_external_load(force=, moment=, point=, ramp_s=)` /
+  `clear_external_load(ramp_s=)` (Python). Forces and moments act in the body
+  frame (ISO 8855) with optional CG-relative application point (`r × F`) and
+  linear ramp-in (`ramp_s`). Out-of-plane components (`Fz`, `Mx`, `My`, or
+  non-zero `point.z`) raise `ValueError` on planar models (L1/L2) without
+  mutating state, and unsupported models (e.g. L0) reject non-zero loads.
+- Named state readout and write-back (A5): `snap::state_field_names()` in
+  `snapshot.hpp` (C++), `vdsim.state_field_names()`,
+  `SimSession.state_dict()` / `set_state_fields()` (Python bindings), and
+  `VDSimPlant.get_state()` / `set_state(**fields)`. Euler angles
+  (`roll`, `pitch`, `psi`) are written through the orientation quaternion while
+  preserving the other two angles; read-only fields raise `KeyError` without
+  mutating state.
+
 ### Changed
 - L5 `ax`/`ay` now report inertial acceleration in body axes (gravity excluded),
   consistent with L2/L3; previously specific force including g·sin(pitch/roll). L5
   acceleration-command loops now track true acceleration.
   The L5 IMU acceleration `sensors.ax`/`sensors.ay` follows the same inertial
   definition; `az` still includes gravity.
+- L3/L4 (14-DOF) `state.velocity.z()` now reports body vertical velocity
+  (`z_s_dot_`, ISO 8855, `+` up) instead of `0`; dynamics integration and
+  aero/inner-model inputs remain invariant (`velocity.z() = 0` copy passed
+  internally). The L3/L4 D0 flat-contact baseline fixtures were updated for the
+  `state_vz_mps` column only (`step > 0`; 0-byte diff across all 60 other
+  columns).
 
 ### Fixed
 - Wheel friction coefficient readout (`wheel_mu()`, `state_mu_*`) now reports the
@@ -22,12 +46,17 @@ All notable changes to VDSim are documented here. Format follows
   pre/post A4).
 
 ### Compatibility
-- Source-compatible C++ header additions (`actuator.hpp`, `sim_session.hpp`);
-  zero impact on user modules.
+- Source-compatible C++ header additions (`actuator.hpp`, `sim_session.hpp`,
+  `interfaces.hpp`, `snapshot.hpp`; 0 lines deleted vs 0.9.0 / PR-A); zero
+  impact on user modules.
 
 ### Known limitations
 - 0.9.0 heightmap sessions: L3 (14-DOF) body reacts to terrain between the
   wheels (body height is referenced at the CG point).
+- L5 default penalty ground contact has high vertical damping (`c_vert`) and
+  `reset()` at `Z = 0` starts inside initial ground penetration (~6g initial
+  tyre vertical load until settled); use `reset_settled()` or settle to static
+  equilibrium before handling measurements (tracked as a 0.9.2+ fix candidate).
 
 ## [0.9.0] - 2027-01-01
 

@@ -448,6 +448,10 @@ void SimSession::reset(const State& s0) {
     tire_forces_.fill(Vec3::Zero());
     tire_forces_wheel_.fill(Vec3::Zero());
     sensors_meas_ = SensorMeas{};
+    ext_start_ = ext_target_ = ext_current_ = ExternalBodyLoad{};
+    ext_ramp_s_ = ext_elapsed_ = 0.0;
+    ext_ramping_ = ext_active_ = false;
+    dyn_->set_external_body_load(ext_current_);
     last_input_tp_ = std::chrono::steady_clock::now();
 }
 
@@ -578,6 +582,71 @@ AeroReference SimSession::aero_reference() const {
     return aero_ref_;
 }
 
+void SimSession::set_external_load(const Vec3& force,
+                                   const Vec3& moment,
+                                   const Vec3& point,
+                                   double ramp_s) {
+    if (!force.allFinite() || !moment.allFinite() || !point.allFinite() ||
+        !std::isfinite(ramp_s) || ramp_s < 0.0) {
+        throw std::invalid_argument(
+            "SimSession::set_external_load: force, moment, point must be finite and ramp_s >= 0");
+    }
+    std::lock_guard<std::mutex> lk(mtx_);
+    const auto lvl = dyn_->level();
+    if (lvl == IVehicleDynamics::Level::L1_Bicycle ||
+        lvl == IVehicleDynamics::Level::L2_SevenDOF) {
+        if (force.z() != 0.0 || moment.x() != 0.0 || moment.y() != 0.0 ||
+            point.z() != 0.0) {
+            throw std::invalid_argument(
+                "SimSession::set_external_load: planar models (L1/L2) accept only "
+                "Fx, Fy, Mz and point.z == 0 (H3)");
+        }
+    }
+    ExternalBodyLoad target;
+    target.force  = force;
+    target.moment = moment + point.cross(force);
+    const ExternalBodyLoad probe = (ramp_s == 0.0) ? target : ext_current_;
+    if (!dyn_->set_external_body_load(probe)) {
+        throw std::invalid_argument(
+            "SimSession::set_external_load: this dynamics model does not support external loads (H3)");
+    }
+    ext_start_   = ext_current_;
+    ext_target_  = target;
+    ext_ramp_s_  = ramp_s;
+    ext_elapsed_ = 0.0;
+    if (ramp_s == 0.0) {
+        ext_current_ = target;
+        ext_ramping_ = false;
+    } else {
+        ext_ramping_ = true;
+    }
+    ext_active_ = ext_ramping_ ||
+                  ext_current_.force != Vec3::Zero() ||
+                  ext_current_.moment != Vec3::Zero();
+}
+
+void SimSession::clear_external_load(double ramp_s) {
+    if (!std::isfinite(ramp_s) || ramp_s < 0.0) {
+        throw std::invalid_argument(
+            "SimSession::clear_external_load: ramp_s must be finite and >= 0");
+    }
+    std::lock_guard<std::mutex> lk(mtx_);
+    if (!ext_active_ && ramp_s == 0.0) return;
+    ext_start_   = ext_current_;
+    ext_target_  = ExternalBodyLoad{};
+    ext_ramp_s_  = ramp_s;
+    ext_elapsed_ = 0.0;
+    if (ramp_s == 0.0) {
+        ext_current_ = ExternalBodyLoad{};
+        ext_ramping_ = false;
+        ext_active_  = false;
+        dyn_->set_external_body_load(ext_current_);
+    } else {
+        ext_ramping_ = true;
+        ext_active_  = true;
+    }
+}
+
 void SimSession::set_input(const CmdL4& u) {
     std::lock_guard<std::mutex> lk(mtx_);
     latched_ = ControlInput{u};
@@ -649,6 +718,20 @@ void SimSession::tick(double dt) {
         std::lock_guard<std::mutex> lk(mtx_);
         cmd = latched_;
         s   = true_state_;
+        if (ext_ramping_) {
+            const double t_mid = ext_elapsed_ + 0.5 * dt;
+            const double alpha = std::clamp(t_mid / ext_ramp_s_, 0.0, 1.0);
+            ext_current_.force  = ext_start_.force  + alpha * (ext_target_.force  - ext_start_.force);
+            ext_current_.moment = ext_start_.moment + alpha * (ext_target_.moment - ext_start_.moment);
+            dyn_->set_external_body_load(ext_current_);
+            ext_elapsed_ += dt;
+            if (alpha >= 1.0) {
+                ext_current_ = ext_target_;
+                ext_ramping_ = false;
+                ext_active_  = (ext_current_.force != Vec3::Zero() ||
+                                ext_current_.moment != Vec3::Zero());
+            }
+        }
     }
 
     ContactArray contacts;

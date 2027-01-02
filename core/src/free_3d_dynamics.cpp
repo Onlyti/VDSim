@@ -622,6 +622,12 @@ public:
         return mz_front_sum_ / std::max(1e-6, vp_.steering_ratio);
     }
 
+    bool set_external_body_load(const ExternalBodyLoad& load) noexcept override {
+        ext_load_ = load;
+        ext_load_active_ = (load.force != Vec3::Zero() || load.moment != Vec3::Zero());
+        return true;
+    }
+
     /// User-module fault latch (work order 51b).
     detail::ModuleFaultLatch& module_latch() override { return module_latch_; }
 
@@ -1170,6 +1176,10 @@ private:
             }
         }
 
+        if (ext_load_active_) {
+            F_total_world += R * ext_load_.force;
+            tau_body += ext_load_.moment;
+        }
         // Free-3D strut path: the body is purely the sprung mass (m_body = mass - sum
         // unsprung); each unsprung is its own inertial particle, so there is no mass split
         // and no frame-coupling shortcut — the body feels only the mount connection forces.
@@ -1558,6 +1568,8 @@ private:
     // 48c output: rack input last fed to each corner (part-YAML frame), hardpoints in the
     // vehicle design frame, per-axle names / x offset / wheel-centre y gap.
     std::array<double, NUM_WHEELS> rack_dy_ {};
+    ExternalBodyLoad ext_load_ {};
+    bool ext_load_active_ {false};
     std::array<mb::CornerPoints, NUM_WHEELS> hp_ {};
     std::array<int, NUM_WHEELS> hp_count_ {};
     std::array<std::vector<std::string>, 2> hp_names_;
