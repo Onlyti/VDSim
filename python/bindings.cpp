@@ -1690,15 +1690,19 @@ PYBIND11_MODULE(vdsim, m) {
              "L5 static aero reference of the last reset (settle run, work order 51).")
         .def("set_external_load",
              [](vdsim::SimSession& s,
-                const vdsim::Vec3& force,
-                const vdsim::Vec3& moment,
-                const vdsim::Vec3& point,
+                const std::optional<vdsim::Vec3>& force,
+                const std::optional<vdsim::Vec3>& moment,
+                const std::optional<vdsim::Vec3>& point,
                 double ramp_s) {
-                 s.set_external_load(force, moment, point, ramp_s);
+                 s.set_external_load(
+                     force.value_or(vdsim::Vec3::Zero()),
+                     moment.value_or(vdsim::Vec3::Zero()),
+                     point.value_or(vdsim::Vec3::Zero()),
+                     ramp_s);
              },
-             py::arg("force") = vdsim::Vec3::Zero(),
-             py::arg("moment") = vdsim::Vec3::Zero(),
-             py::arg("point") = vdsim::Vec3::Zero(),
+             py::arg("force") = py::none(),
+             py::arg("moment") = py::none(),
+             py::arg("point") = py::none(),
              py::arg("ramp_s") = 0.0,
              "Apply an external body-frame wrench (force [N], moment [N m]) at CG-relative "
              "point [m] with optional linear ramp_s [s] (0.9.1 A3). Raises ValueError on "
