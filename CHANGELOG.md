@@ -13,6 +13,14 @@ All notable changes to VDSim are documented here. Format follows
   The L5 IMU acceleration `sensors.ax`/`sensors.ay` follows the same inertial
   definition; `az` still includes gravity.
 
+### Compatibility
+- Source-compatible C++ header additions (`actuator.hpp`, `sim_session.hpp`);
+  zero impact on user modules.
+
+### Known limitations
+- 0.9.0 heightmap sessions: L3 (14-DOF) body reacts to terrain between the
+  wheels (body height is referenced at the CG point).
+
 ## [0.9.0] - 2027-01-01
 
 Changes merged to main after the v0.8.3 tag.
