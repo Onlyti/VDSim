@@ -129,6 +129,15 @@ def _resolve_tir_path(tp_path: Path, tir_rel: str) -> str:
     return str((_conf_root() / tir_rel).resolve())
 
 
+def _tire_yaml_path(vp_path: Path) -> Path:
+    """Path of the tyre file the vehicle file names (see
+    :func:`_load_tire_setup_for_vehicle` for the lookup order)."""
+    vp_path = Path(vp_path)
+    rel = _load_yaml_sidecar(vp_path, "tire_yaml") or "parts/tire/generic_pacejka.yaml"
+    sibling = vp_path.parent.parent / rel
+    return sibling if sibling.is_file() else find_preset(rel, "tire")
+
+
 def _load_tire_setup_for_vehicle(vp_path: Path) -> vdsim.TireSetup:
     """Tyre setup named by the vehicle file's ``tire_yaml``.
 
@@ -136,9 +145,7 @@ def _load_tire_setup_for_vehicle(vp_path: Path) -> vdsim.TireSetup:
     private car keeps its private tyre), then over :func:`preset_roots`; a
     vehicle file without ``tire_yaml`` gets ``parts/tire/generic_pacejka.yaml``.
     """
-    rel = _load_yaml_sidecar(vp_path, "tire_yaml") or "parts/tire/generic_pacejka.yaml"
-    sibling = vp_path.parent.parent / rel
-    tp_path = sibling if sibling.is_file() else find_preset(rel, "tire")
+    tp_path = _tire_yaml_path(vp_path)
     tp = vdsim.TireParams.from_yaml(str(tp_path))
     if tp.tir_path:
         tp.tir_path = _resolve_tir_path(tp_path, tp.tir_path)
@@ -345,6 +352,58 @@ def _vdsim_version() -> str:
         return version("vdsim")
     except Exception:
         return "source"
+
+
+def _file_sha256(path) -> str:
+    """sha256 hex of the file bytes."""
+    import hashlib
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _yaml_canonical_sha256(path) -> str:
+    """sha256 hex of the YAML content with comments and layout removed.
+
+    The file is parsed with ``yaml.safe_load`` and dumped as JSON with sorted
+    keys, no whitespace and ASCII escapes, then hashed in UTF-8. Two files that
+    differ only in comments or formatting give the same value.
+    """
+    import hashlib
+    import json
+    import yaml
+    data = yaml.safe_load(Path(path).read_text())
+    blob = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def provenance_header(vehicle_yaml, level: str) -> dict:
+    """Version and input identity of a run, for the head of a log or trace.
+
+    :param vehicle_yaml: vehicle file path or preset name
+        (as :func:`resolve_vehicle_config` accepts).
+    :param level: ladder level string of the run (``"L1"`` .. ``"L5"``).
+    :returns: ``{"vdsim_version", "vdsim_git_sha", "level", "vehicle",
+        "tire"}``, plus ``"tir"`` when the tyre file points at a .tir file.
+        ``vehicle`` and ``tire`` are ``{"path", "sha256_raw",
+        "sha256_canonical"}`` (raw = file bytes, canonical = YAML content
+        without comments); ``tir`` is ``{"path", "sha256_raw"}``.
+    """
+    vp_path = Path(resolve_vehicle_config(str(vehicle_yaml))).resolve()
+    tp_path = Path(_tire_yaml_path(vp_path)).resolve()
+    hdr = {
+        "vdsim_version": _vdsim_version(),
+        "vdsim_git_sha": _git_sha(),
+        "level": str(level),
+        "vehicle": {"path": str(vp_path), "sha256_raw": _file_sha256(vp_path),
+                    "sha256_canonical": _yaml_canonical_sha256(vp_path)},
+        "tire": {"path": str(tp_path), "sha256_raw": _file_sha256(tp_path),
+                 "sha256_canonical": _yaml_canonical_sha256(tp_path)},
+    }
+    tir_rel = _load_yaml_sidecar(tp_path, "tir_path")
+    if tir_rel:
+        tir = Path(_resolve_tir_path(tp_path, tir_rel))
+        if tir.is_file():
+            hdr["tir"] = {"path": str(tir), "sha256_raw": _file_sha256(tir)}
+    return hdr
 
 
 def _obs_from_output(o: vdsim.SimOutput, steer_ratio=None, ref_offset=None) -> dict:
@@ -601,6 +660,13 @@ def _fx_to_cmdl1(vp: vdsim.VehicleParams, delta: float, fx: float) -> vdsim.CmdL
         cmd.motor_torque = [0.0, 0.0, 0.0, 0.0]
         cmd.brake_torque = [abs(float(t)) for t in taus]
     return cmd
+
+
+# Public names (0.9.1). The underscore names stay as aliases of the same
+# objects and give no warning in 0.9.x.
+fx_to_cmdl1 = _fx_to_cmdl1
+obs_from_output = _obs_from_output
+load_tire_setup_for_vehicle = _load_tire_setup_for_vehicle
 
 
 #: Meanings of the second command element ``u[1]`` accepted by
@@ -1046,6 +1112,17 @@ class VDSimPlant:
               pace=monitor_pace, wait_s=monitor_wait_s)
 
   @property
+  def session(self):
+      """The ``vdsim.SimSession`` behind this plant (read-only attribute)."""
+      return self._sess
+
+  def wheel_mu(self) -> list:
+      """Friction coefficient under each wheel [FL, FR, RL, RR] from the last
+      session output: the contact mu at the start pose right after
+      :meth:`reset`, the mu the tyres used after a :meth:`step`."""
+      return [float(m) for m in self._sess.output().wheel_mu]
+
+  @property
   def actuator(self):
       """The ``vdsim.ActuatorParams`` currently in force (a copy)."""
       return self._sess.actuator()
@@ -1214,6 +1291,10 @@ class VDSimPlant:
       # record what was used. Other levels keep their earlier record unchanged.
       if self._solver is not None:
           rec["solver"] = dict(self._solver)
+      # 0.9.1 provenance header: input file identity; keys already above keep
+      # their values (the header uses the same version/sha helpers).
+      for k, v in provenance_header(self._vp_path, self.level).items():
+          rec.setdefault(k, v)
       return rec
 
   # ---- trace recording (opt-in) ---------------------------------------
@@ -1286,6 +1367,7 @@ class VDSimPlant:
           "control_dt_s": float(self.control_dt),
           "substep_dt_s": float(self.substep_dt),
           "decimation": decimation,
+          "sources": provenance_header(self._vp_path, self.level),
       }
       # Opt-in channels trace_sample() can fill itself join the per-step set,
       # so step() records them too; the rest stay with the caller.
