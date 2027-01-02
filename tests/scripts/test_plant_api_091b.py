@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""0.9.1 Plant API PR-B judgement tests (work order 61, PR-B definition v3).
+"""0.9.1 Plant API PR-B judgement tests (work order 61, PR-B definition v3.1).
 
 R1 external body load (analytic first-substep response, ramp), R2 impulse
 equivalence, R5 named state (including E1 numeric angle round-trip), H3
 explicit rejection.
 
-Every number here is a PO-fixed value of ``definition_b3.md`` (sha256 frozen
-before implementation; PO mail 4fefa81528b7455d9b50ebfc4d8d13bf: B3-1 Option 2,
-B3-2, B3-3). Do not edit a number to make a run pass; a miss is a
-stop-and-report.
+Every number here is a PO-fixed value of ``definition_b3.1.md`` (sha256 frozen
+before run; PO mail 4fefa81528b7455d9b50ebfc4d8d13bf B3-1/B3-2/B3-3 and PO mail
+5c759aa9a7684d46be570c63977e7036 B3-4 Option 1 SUB_L5 = 2e-4 s). Do not edit a
+number to make a run pass; a miss is a stop-and-report.
 
 Negative control: ``VDSIM_091_SITE=<dir>`` runs the same file against a
 pre-change install in ``<dir>`` (v0.9.0 wheel). The new-API tests fail there
@@ -34,6 +34,7 @@ import vdsim_plant  # noqa: E402
 from vdsim_plant import VDSimPlant  # noqa: E402
 
 SUB = 5e-4
+SUB_L5 = 2e-4                         # [s] L5 R1 only (PO B3-4 Option 1)
 G = 9.80665                           # [m/s^2] matches free_3d_dynamics.cpp kGravity
 SEDAN = "generic_sedan.yaml"
 M, M_SPRUNG = 1500.0, 1350.0          # [kg]
@@ -43,9 +44,9 @@ COAST = [0.0, 0.0]
 ZERO = (0.0, 0.0, 0.0)
 
 
-def _plant(level):
-    """Plant at control_dt = substep_dt = SUB, straight coast start at V0."""
-    p = VDSimPlant(config=SEDAN, level=level, control_dt=SUB, substep_dt=SUB,
+def _plant(level, dt=SUB):
+    """Plant at control_dt = substep_dt = dt, straight coast start at V0."""
+    p = VDSimPlant(config=SEDAN, level=level, control_dt=dt, substep_dt=dt,
                    longitudinal="force")
     p.reset([0.0, 0.0, 0.0, V0, 0.0, 0.0])
     return p
@@ -85,19 +86,19 @@ L5_SETTLE_HOLD_S = 0.5
 L5_SETTLE_LIMIT_S = 8.0
 
 
-def _settled_l5_plant():
-    """Return (plant, snap, m_cfg) for L5 after dynamic settling (B3-3).
+def _settled_l5_plant(dt=SUB_L5):
+    """Return (plant, snap, m_cfg) for L5 after dynamic settling (B3-3/B3-4).
 
     Settled condition: sum(Fz) > 0 and |sum(Fz) - m_cfg*g| <= 5% continuously
     for 0.5 s within 8.0 s. Zero-load start is forbidden by assertion.
     """
-    p = _plant("L5")
+    p = _plant("L5", dt=dt)
     s = _sess(p)
     s.reset_settled(s.state())
     m_cfg = float(p._vp.mass)
     weight = m_cfg * G
-    hold_steps = int(round(L5_SETTLE_HOLD_S / SUB))
-    max_steps = int(round(L5_SETTLE_LIMIT_S / SUB))
+    hold_steps = int(round(L5_SETTLE_HOLD_S / dt))
+    max_steps = int(round(L5_SETTLE_LIMIT_S / dt))
     consec = 0
     settled_step = None
     last_sum_fz = 0.0
@@ -118,25 +119,25 @@ def _settled_l5_plant():
     assert last_sum_fz > 0.0 and abs(last_sum_fz - weight) <= L5_SETTLE_BAND * weight, (
         f"L5 settled load check failed: sumFz={last_sum_fz:.2f} N vs m*g={weight:.2f} N"
     )
-    print(f"  INFO R1 L5 settled: step={settled_step} t={settled_step * SUB:.4f}s "
+    print(f"  INFO R1 L5 settled: dt={dt:.1e}s step={settled_step} t={settled_step * dt:.4f}s "
           f"sumFz={last_sum_fz:.2f}N m*g={weight:.2f}N "
           f"rel={(last_sum_fz / weight - 1.0) * 100:+.3f}% m_cfg={m_cfg:.1f}kg",
           flush=True)
     return p, s.snapshot(), m_cfg
 
 
-def _first_substep(level, force, moment, point, chan, base=None):
-    """a = (x_B - x_A)/SUB after one step, A without load, B with the load.
+def _first_substep(level, force, moment, point, chan, base=None, dt=SUB):
+    """a = (x_B - x_A)/dt after one step, A without load, B with the load.
 
     Returns (a, out_a, out_b). When ``base`` is ``(p, snap)``, both runs branch
-    from ``snap`` (used for settled L5 in B3-3).
+    from ``snap`` (used for settled L5 in B3-3/B3-4).
     """
     if base is None:
-        a, b = _plant(level), _plant(level)
+        a, b = _plant(level, dt=dt), _plant(level, dt=dt)
         b.set_external_load(force=force, moment=moment, point=point, ramp_s=0.0)
         a.step(COAST)
         b.step(COAST)
-        return (_chan(b, chan) - _chan(a, chan)) / SUB, _sess(a).output(), _sess(b).output()
+        return (_chan(b, chan) - _chan(a, chan)) / dt, _sess(a).output(), _sess(b).output()
     p, snap = base
     s = _sess(p)
     s.restore(snap)
@@ -147,13 +148,13 @@ def _first_substep(level, force, moment, point, chan, base=None):
     p.set_external_load(force=force, moment=moment, point=point, ramp_s=0.0)
     p.step(COAST)
     xb, out_b = _chan(p, chan), s.output()
-    return (xb - xa) / SUB, out_a, out_b
+    return (xb - xa) / dt, out_a, out_b
 
 
-def _branch_response(level, k, base=None):
+def _branch_response(level, k, base=None, dt=SUB):
     """Snapshot-branch first-substep response D at tick k of a Fy ramp run."""
     if base is None:
-        p = _plant(level)
+        p = _plant(level, dt=dt)
         s = _sess(p)
     else:
         p, snap0 = base
@@ -166,23 +167,25 @@ def _branch_response(level, k, base=None):
     snap = s.snapshot()
     v0 = _chan(p, "vy")
     p.step(COAST)
-    a_on = (_chan(p, "vy") - v0) / SUB
+    a_on = (_chan(p, "vy") - v0) / dt
     s.restore(snap)
     p.clear_external_load(ramp_s=0.0)
     v0 = _chan(p, "vy")
     p.step(COAST)
-    a_off = (_chan(p, "vy") - v0) / SUB
+    a_off = (_chan(p, "vy") - v0) / dt
     return a_on - a_off
 
 
 def _r1(level):
     bad = []
     base = None
+    dt = SUB_L5 if level == "L5" else SUB
+    ramp_tol = dt / RAMP_S
     cases = [(c, R1_TOL_PLANAR) for c in R1_PLANAR]
     if level == "L3":
         cases += [(c, R1_TOL_SPATIAL) for c in R1_SPATIAL_L3]
     elif level == "L5":
-        p5, snap5, m_cfg = _settled_l5_plant()
+        p5, snap5, m_cfg = _settled_l5_plant(dt=dt)
         base = (p5, snap5)
         r1_spatial_l5 = (
             ("Fz", (0.0, 0.0, -2000.0), ZERO, ZERO, "vz", -2000.0 / m_cfg),
@@ -191,7 +194,7 @@ def _r1(level):
         )
         cases += [(c, R1_TOL_SPATIAL) for c in r1_spatial_l5]
     for (lab, f, m, pt, ch, exp), tol in cases:
-        a, out_a, out_b = _first_substep(level, f, m, pt, ch, base=base)
+        a, out_a, out_b = _first_substep(level, f, m, pt, ch, base=base, dt=dt)
         rel = a / exp - 1.0
         print(f"  R1 {level} {lab:6s} a={a:+.6f} exp={exp:+.6f} rel={rel * 100:+.4f}% (<= {tol * 100:.0f} %)",
               flush=True)
@@ -208,12 +211,13 @@ def _r1(level):
             )
         if not abs(rel) <= tol:
             bad.append((lab, round(rel, 6)))
-    k1, k3 = int(round(0.1 / SUB)), int(round(0.3 / SUB))
-    d1, d3 = _branch_response(level, k1, base=base), _branch_response(level, k3, base=base)
+    k1, k3 = int(round(0.1 / dt)), int(round(0.3 / dt))
+    d1 = _branch_response(level, k1, base=base, dt=dt)
+    d3 = _branch_response(level, k3, base=base, dt=dt)
     frac = d1 / d3
-    print(f"  R1 {level} ramp D(0.1)={d1:+.6f} D(0.3)={d3:+.6f} frac={frac:.6f} (|frac-0.5| <= {RAMP_TOL})",
+    print(f"  R1 {level} ramp D(0.1)={d1:+.6f} D(0.3)={d3:+.6f} frac={frac:.6f} (|frac-0.5| <= {ramp_tol})",
           flush=True)
-    if not abs(frac - 0.5) <= RAMP_TOL:
+    if not abs(frac - 0.5) <= ramp_tol:
         bad.append(("ramp", round(frac, 6)))
     assert not bad, f"R1 {level}: {bad}"
 
