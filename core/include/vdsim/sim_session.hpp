@@ -215,6 +215,30 @@ public:
     // L5 static aero reference of the last reset (work order 51).
     AeroReference aero_reference() const;
 
+    /**
+     * @brief Set an external body-frame force/moment at a CG-relative point (0.9.1 A3).
+     *
+     * Effective CG moment is moment + point.cross(force). Linearly ramps from the
+     * current applied load over ramp_s [s] (0 = immediate). Throws
+     * std::invalid_argument on non-finite input, ramp_s < 0, unsupported dynamics
+     * model (H3), or planar models (L1/L2) given non-zero Fz, Mx, My, or point.z()
+     * (H3); on throw the session state is unchanged.
+     * @param force   body-frame force [N]
+     * @param moment  body-frame moment [N m]
+     * @param point   application point in body frame relative to CG [m]
+     * @param ramp_s  linear ramp duration [s] (>= 0)
+     */
+    void set_external_load(const Vec3& force,
+                           const Vec3& moment = Vec3::Zero(),
+                           const Vec3& point = Vec3::Zero(),
+                           double ramp_s = 0.0);
+
+    /**
+     * @brief Clear the external body load to zero over ramp_s [s] (0.9.1 A3).
+     * @param ramp_s  linear ramp duration [s] (>= 0; 0 = immediate)
+     */
+    void clear_external_load(double ramp_s = 0.0);
+
 private:
     friend struct detail::AeroSettleTestAccess;
     void apply_randomization_locked();
@@ -292,6 +316,14 @@ private:
     void raise_if_module_fault_();
     double aero_settle_limit_s_ {8.0};   // 48b limit [s]; test hook may shorten it
     bool   in_aero_settle_ {false};      // re-entry guard
+    // 0.9.1 A3: external body load ramp state (protected by mtx_).
+    ExternalBodyLoad ext_start_ {};
+    ExternalBodyLoad ext_target_ {};
+    ExternalBodyLoad ext_current_ {};
+    double           ext_ramp_s_ {0.0};
+    double           ext_elapsed_ {0.0};
+    bool             ext_ramping_ {false};
+    bool             ext_active_ {false};
 };
 
 struct FrictionMapConfig {

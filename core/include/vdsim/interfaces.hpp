@@ -42,6 +42,17 @@ struct SuspensionTopology;
 
 class ITireModel;  // defined below; IVehicleDynamics::tire() returns a pointer to it
 
+/**
+ * @brief External force and moment applied to the vehicle body at its CG (0.9.1 A3).
+ *
+ * Expressed in the body frame (ISO 8855: x forward, y left, z up).
+ * Units: force [N], moment [N m].
+ */
+struct ExternalBodyLoad {
+    Vec3 force  {Vec3::Zero()};  ///< body-frame force [N]
+    Vec3 moment {Vec3::Zero()};  ///< body-frame moment about CG [N m]
+};
+
 // =============================================================================
 // IVehicleDynamics — top-level vehicle dynamics interface
 // =============================================================================
@@ -206,6 +217,18 @@ public:
     virtual bool set_aero_module(std::shared_ptr<IAeroModel> /*m*/)          { return false; }
     virtual bool set_antirollbar_module(int /*axle*/,
                                         std::shared_ptr<IAntiRollBar> /*m*/)  { return false; }
+
+    /**
+     * @brief Set an external body-frame wrench at the CG for subsequent steps (0.9.1 A3).
+     *
+     * Default returns false (model does not support external loads); SimSession
+     * refuses non-zero loads when this returns false (H3).
+     * @param load  body-frame force [N] and moment [N m] about the CG
+     * @return true if accepted, false if this model does not support external loads
+     */
+    virtual bool set_external_body_load(const ExternalBodyLoad& /*load*/) noexcept {
+        return false;
+    }
 };
 
 std::unique_ptr<IVehicleDynamics> create_bicycle();
