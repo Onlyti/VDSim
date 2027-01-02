@@ -2867,7 +2867,8 @@ L5 6-DOF spatial-strut 트랙 종료 — strut 경로는 validated, default pena
 <li>B2 의 toe/camber 는 corner DAE 가 prescribed travel(=<code>comp</code>, B1 strut DOF)로부터 계산. DAE 는
   outer step 당 1회만 advance(substep/RK4 stage 마다 X) — 비용·안정성 고려, 14-DOF 와 동일.</li>
 <li><strong>ax/ay_body_est 규약</strong>: free_3d 는 이제 body-frame specific force(중력 제거, =L2/L3 Fy/m 규약)를
-  보고 — 정상 선회에서 0 이 되는 body-velocity 미분이 아님. C1 cross-model 이 이 규약으로 L2 와 일치.
+  보고 — 정상 선회에서 0 이 되는 body-velocity 미분이 아님. (0.9.1부터 중력 항까지 뺀 관성 가속도
+  R^T a_world 로 바뀜 — CHANGELOG 0.9.1 Changed.) C1 cross-model 이 이 규약으로 L2 와 일치.
   (state 불변, 보고값만 수정 → penalty state byte-stable.)</li>
 <li>Python 으로 L5 직접 구동 불가(contact <code>penetration</code>·loop/ramp ground 미바인딩) → 검증은 C++ ctest.</li>
 <li>대외비: 현대 tire 실측값 커밋 금지. 영상 git 금지.</li>
